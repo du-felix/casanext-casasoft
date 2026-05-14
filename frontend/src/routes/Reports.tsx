@@ -29,7 +29,7 @@ const REVENUE_DATA = [
 ]
 
 const SOURCE_DATA = [
-  { name: 'ImmoScout24', value: 38, color: 'oklch(0.56 0.21 285)' },
+  { name: 'ImmoScout24', value: 38, color: 'oklch(0.65 0.16 235)' },
   { name: 'Homegate', value: 31, color: 'oklch(0.696 0.17 162.48)' },
   { name: 'Referral', value: 18, color: 'oklch(0.769 0.188 70.08)' },
   { name: 'Website', value: 12, color: 'oklch(0.627 0.265 303.9)' },
@@ -132,7 +132,7 @@ export function Reports() {
                     formatter={(v) => `CHF ${Number(v).toLocaleString()}`}
                   />
                   <Legend />
-                  <Line type="monotone" dataKey="commission" stroke="oklch(0.56 0.21 285)" strokeWidth={2} />
+                  <Line type="monotone" dataKey="commission" stroke="oklch(0.65 0.16 235)" strokeWidth={2} />
                   <Line type="monotone" dataKey="target" stroke="oklch(0.769 0.188 70.08)" strokeWidth={2} strokeDasharray="5 5" />
                 </LineChart>
               </ResponsiveContainer>
@@ -206,7 +206,7 @@ export function Reports() {
                     formatter={(v, k) => k === 'commission' ? `CHF ${Number(v).toLocaleString()}` : String(v)}
                   />
                   <Legend />
-                  <Bar dataKey="deals" fill="oklch(0.56 0.21 285)" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="deals" fill="oklch(0.65 0.16 235)" radius={[0, 4, 4, 0]} />
                   <Bar dataKey="commission" fill="oklch(0.696 0.17 162.48)" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -229,7 +229,7 @@ export function Reports() {
                   <Tooltip
                     contentStyle={{ background: 'var(--popover)', border: '1px solid var(--border)', borderRadius: '6px' }}
                   />
-                  <Bar dataKey="avg" fill="oklch(0.56 0.21 285)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="avg" fill="oklch(0.65 0.16 235)" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </CardContent>
