@@ -1,0 +1,33 @@
+"""Top-level Ninja API."""
+
+from ninja import NinjaAPI
+from ninja.security import django_auth
+
+from apps.accounts.api import router as auth_router
+from apps.agencies.api import router as agencies_router
+from apps.communications.api import router as communications_router
+from apps.contacts.api import router as contacts_router
+from apps.documents.api import router as documents_router
+from apps.leads.api import router as leads_router
+from apps.properties.api import router as properties_router
+from apps.tasks.api import router as tasks_router
+from apps.viewings.api import router as viewings_router
+
+api = NinjaAPI(
+    title="Casanext API",
+    version="0.1.0",
+    description="Real estate CRM — clone of CASAONE",
+)
+
+# Auth doesn't require auth itself (it's the entry point)
+api.add_router("/auth", auth_router)
+
+# All other routers require session auth
+api.add_router("/agencies", agencies_router, auth=django_auth)
+api.add_router("/properties", properties_router, auth=django_auth)
+api.add_router("/contacts", contacts_router, auth=django_auth)
+api.add_router("/leads", leads_router, auth=django_auth)
+api.add_router("/viewings", viewings_router, auth=django_auth)
+api.add_router("/communications", communications_router, auth=django_auth)
+api.add_router("/documents", documents_router, auth=django_auth)
+api.add_router("/tasks", tasks_router, auth=django_auth)

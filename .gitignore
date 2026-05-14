@@ -1,0 +1,52 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+*.log
+db.sqlite3
+db.sqlite3-journal
+staticfiles/
+mediafiles/
+
+# uv
+.uv/
+
+# Node / Vite
+node_modules/
+dist/
+dist-ssr/
+*.local
+.turbo/
+.pnpm-debug.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build artifacts
+build/
+coverage/
+*.tsbuildinfo
+
+# Sub-agent transcripts (just in case)
+/tmp/

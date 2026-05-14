@@ -1,0 +1,42 @@
+[project]
+name = "casanext-backend"
+version = "0.1.0"
+description = "Casanext CRM — Django + Ninja backend"
+requires-python = ">=3.13"
+dependencies = [
+    "django>=5.2,<6.0",
+    "django-ninja>=1.4",
+    "django-cors-headers>=4.7",
+    "django-environ>=0.12",
+    "psycopg[binary]>=3.2",
+    "pillow>=11.0",
+    "python-dateutil>=2.9",
+    "faker>=33.0",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "django-stubs>=5.1",
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "DJ"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.13"
+plugins = ["mypy_django_plugin.main"]
+strict_optional = true
+warn_unused_ignores = true
+
+[tool.django-stubs]
+django_settings_module = "casanext.settings"
