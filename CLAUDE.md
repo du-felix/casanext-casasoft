@@ -106,7 +106,7 @@ These are the user's explicit preferences. Don't relitigate them.
 - Tracking-wide all-caps `font-mono` labels feel AI-generated and should be removed on sight.
 
 ### Color
-- Primary accent is **light blue** `oklch(0.65 0.16 235)` — exposed as `--clay` and `--clay-hover` (plus `--clay-soft` / `--clay-soft-strong` for tinted backgrounds). Use these tokens, never hard-coded hex/oklch.
+- Primary accent is **violet** `oklch(0.56 0.21 285)` — exposed as `--clay` and `--clay-hover` (plus `--clay-soft` / `--clay-soft-strong` for tinted backgrounds). Use these tokens, never hard-coded hex/oklch.
 - Surfaces: `--paper` = pure white sidebar/cards, `--canvas` = near-white app background with imperceptible cool tint. No cream / warm off-white — user rejected that.
 - Charts: `--chart-1` is the accent; `--chart-2..5` are green/yellow/red/violet for categorical series.
 - Dark mode: deep neutral with subtle cool tint. Same `--clay` token, lighter so it stays visible.

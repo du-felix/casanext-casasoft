@@ -108,7 +108,7 @@ casanext/
 
 - **No serif fonts.** Geist only. Mono only for technical IDs (property references, API keys, file URLs).
 - **No cream / warm off-white.** Pure white sidebar (`--paper`), near-white canvas (`--canvas`).
-- **Accent is light blue.** Token: `--clay`. Use `--clay-soft` / `--clay-soft-strong` for tinted backgrounds.
+- **Accent is violet.** Token: `--clay`. Use `--clay-soft` / `--clay-soft-strong` for tinted backgrounds.
 - **Primary buttons:** `bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]` (accent at rest, not just hover).
 - **Tables:** add a checkbox column + bulk action toolbar that appears on selection. See `PropertiesList.tsx` for the pattern.
 

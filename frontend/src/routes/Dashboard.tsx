@@ -226,8 +226,8 @@ export function Dashboard() {
               <AreaChart data={ACTIVITY_TREND}>
                 <defs>
                   <linearGradient id="leadsGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="oklch(0.65 0.16 235)" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="oklch(0.65 0.16 235)" stopOpacity={0} />
+                    <stop offset="5%" stopColor="oklch(0.56 0.21 285)" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="oklch(0.56 0.21 285)" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="dealsGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="oklch(0.696 0.17 162.48)" stopOpacity={0.4} />
@@ -247,7 +247,7 @@ export function Dashboard() {
                 <Area
                   type="monotone"
                   dataKey="leads"
-                  stroke="oklch(0.65 0.16 235)"
+                  stroke="oklch(0.56 0.21 285)"
                   fill="url(#leadsGradient)"
                   strokeWidth={2}
                 />
@@ -383,7 +383,7 @@ export function Dashboard() {
                     borderRadius: '6px',
                   }}
                 />
-                <Bar dataKey="views" fill="oklch(0.65 0.16 235)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="views" fill="oklch(0.56 0.21 285)" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="leads" fill="oklch(0.696 0.17 162.48)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
