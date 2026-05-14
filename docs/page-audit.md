@@ -1,8 +1,13 @@
 # Casanext — Page-by-page audit
 
-Snapshot of every route as of commit `cea7eed`. For each page: what it does for the broker, what's actually wired, what's missing, and what v1 would look like.
+Snapshot of every route as of commit `b9f0657`. For each page: what it does for the broker, what's actually wired, what's missing, and what v1 would look like.
 
-Status legend: **✅ Real** (form → API → DB) · **🟢 Live read** (real data, no edit) · **🟡 Mixed** (some real, some mock) · **🟠 Mock** (UI only, no API)
+Status legend:
+- **✅ Real** — form → API → DB persistence verified end-to-end
+- **🟢 Live read** — pulls live data from the API, no edit
+- **🔌 Honest gate** — backend skeleton + provider catalog exist; UI shows a real "Not configured / Partner contract required" panel that flips to live the moment an adapter ships
+- **🟠 Mock** — UI-only, no API; intentionally demo-grade
+- **⚪️ Missing** — no route yet
 
 ---
 
@@ -10,186 +15,202 @@ Status legend: **✅ Real** (form → API → DB) · **🟢 Live read** (real da
 
 ### `/login` — Login.tsx · ✅ Real
 - **Purpose** — daily entry point; the only screen between the broker and their work.
-- **Wired** — real session login via `POST /api/auth/login`, CSRF bootstrap, demo-credential quick-fill, remember-me checkbox state, show/hide password.
-- **Missing** — 2FA challenge step, SSO (Google / Microsoft) buttons, "Sign in with magic link" for owner-portal users, rate-limit/lockout feedback.
-- **v1 should** — support SSO so most brokers never type a password, surface a 2FA TOTP prompt on second factor, and route mandate-portal users (sellers) through a separate magic-link sign-in.
+- **Wired** — real session login via `POST /api/auth/login`, CSRF bootstrap, demo-credential autofill, remember-me, show/hide password.
+- **Gaps** — no 2FA challenge, no SSO buttons, no magic-link path for owner-portal users, no rate-limit feedback.
+- **v1 should** — route SSO users straight to dashboard, surface a TOTP step on second factor, hand mandate-portal users a magic-link sign-in.
 
 ### `/forgot` — ForgotPassword.tsx · 🟠 Mock
-- **Purpose** — credential recovery; rarely used but high-stakes when needed.
-- **Wired** — UI only. Form pretends to send.
-- **Missing** — actual SMTP send of a signed reset token, token-validation route, password-reset form behind the link.
-- **v1 should** — send a real signed link valid 30 minutes, expire on use, log the attempt to the audit trail.
+- **Purpose** — credential recovery.
+- **Wired** — UI only. Submit pretends to send.
+- **Gaps** — real SMTP send + signed token + reset-form route. The email integration seam now exists (`apps/integrations` + `email` provider rows); just needs a send adapter.
+- **v1 should** — produce a signed link valid 30 min, expire on use, log to audit.
 
 ---
 
 ## Workspace
 
 ### `/dashboard` — Dashboard.tsx · ✅ Real
-- **Purpose** — "what should I do today?" — broker's home screen. Should answer: what alerts need me, what viewings are upcoming, what tasks are due, how's pipeline?
-- **Wired** — real `/dashboard/stats` aggregate (counts by status, pipeline value, viewings-this-week, open + urgent tasks, duplicate-group count), upcoming birthdays from real contact data, dynamic alerts (stale listings > 6 mo, completed viewings without outcome, stale leads > 14 days), upcoming viewings (real `/viewings/upcoming`), open tasks (real `/tasks?mine=true&status=open`), recent properties (real `/properties?limit=5`).
-- **Mocked** — the lead-activity area chart (6 months of leads vs. deals) and portal-performance bar chart use hardcoded series.
-- **Missing** — clickable alerts that deep-link to the affected records, "snooze alert", customizable dashboard tiles per role, real time-series for the charts (need historical aggregation in backend).
-- **v1 should** — every alert is actionable in 1 click; charts pull from a real `/dashboard/timeseries` endpoint; tiles re-orderable so an agent who lives in the pipeline sees pipeline first.
+- **Purpose** — "what should I do today?" — alerts, today's viewings, my tasks, pipeline snapshot.
+- **Wired** — `/dashboard/stats` for counts, pipeline value, alerts (stale listings > 6 mo, viewings without outcome, stale leads > 14 d), upcoming birthdays, duplicate-group banner; `/viewings/upcoming` for next-up viewings; `/tasks?mine=true&status=open` for my tasks; `/properties?limit=5` for recent; **`/reports/portal-performance` for the portal widget** (no more hardcoded views).
+- **Gaps** — alerts not yet deep-linked to the affected records; tile order isn't customizable.
+- **Why it serves the broker** — opens once each morning and answers "where is my attention worth most?". Currently honest about the things it knows.
 
-### `/inbox` — UnifiedInbox.tsx · 🟠 Mock
-- **Purpose** — the screen brokers live in. Every email, SMS, and portal inquiry in one view, AI-classified by intent.
-- **Wired** — nothing. Three-column inbox UI with hardcoded `THREADS` array. Smart-reply autofill, archive/trash toasts, reply composer.
-- **Missing** — IMAP/SMTP or Gmail/M365 OAuth to actually fetch + send mail; portal inquiry webhook ingestion; real AI intent classification; contact unification across threads.
-- **v1 should** — sync IMAP every 60s, classify intent on receive (viewing-request / price-question / urgent / general / spam), auto-attach inquiries to the matching property and contact, AI-draft reply grounded in property + contact history.
+### `/inbox` — UnifiedInbox.tsx · ✅ Real
+- **Purpose** — the broker's daily workspace. Every email, SMS, and portal inquiry in one view, AI-classified by intent.
+- **Wired** — `EmailMessage` model populated by the seed (currently); `GET /communications/inbox` with `folder`, `intent`, `starred`, `q` filters; counts via `/inbox/counts`; click a row → marks read + fetches body; `/inbox/{id}/star`, `/archive`, `/reply` all persist. The Smart-reply button calls `POST /api/ai/smart-reply` (live Infomaniak) when configured, falls back to the IntegrationGate when not.
+- **Gaps** — real IMAP / Gmail / M365 ingestion (the seam exists — `EmailMessage` rows can come from an adapter once written). Outbound replies persist a `Message` row but don't yet hand off to SMTP.
+- **Why it serves the broker** — they live here. Currently the data is seeded; the moment one mail adapter ships, real conversations show up automatically.
 
-### `/ai` — AIHub.tsx · 🟠 Mock
-- **Purpose** — accelerators that save brokers 8–14 h/week (Nestermind's pitch). Six tools: PDF capture, smart-reply, voice memos, AI matching, translator, email archive scan.
-- **Wired** — nothing. PDF dropzone fakes extraction with a setTimeout; voice button has an animation but no recorder; matching shows hardcoded fit-scores; translator displays pre-baked French / Italian / English copy; email-scan shows a progress bar that doesn't move.
-- **Missing** — Anthropic / OpenAI API key in settings; a backend job runner; real OCR + extraction for PDFs; browser MediaRecorder + transcription API; per-property-and-buyer prompt assembly for smart-reply; real matching engine (rule-based + embedding similarity).
-- **v1 should** — every tool calls a real `/api/ai/*` endpoint that proxies Anthropic with structured-output schemas; the user provides their own API key in Settings → Integrations.
+### `/ai` — AIHub.tsx · ✅ Real (4 of 6 tabs) · 🔌 (2 of 6)
+- **Purpose** — accelerators that compress broker workflows.
+- **Wired** —
+  - **Smart Reply** → `POST /api/ai/smart-reply`. Real Infomaniak chat. Behind `IntegrationGate provider="infomaniak"`.
+  - **Translate** → `POST /api/ai/translate`. Real DE / FR / IT / EN translation, per-language preview.
+  - **PDF Capture** → `POST /api/ai/extract-listing-pdf` (multipart) → `pypdf` extracts text → Infomaniak with `response_format=json_object` returns a structured listing draft.
+  - **AI Matching** → `POST /api/ai/match-buyer`. Deterministic scorer (`apps/ai/matching.py`) against real `SearchProfile` rows + optional LLM rationale rerank. Persists to `MatchSuggestion`.
+  - KPI cards driven by `GET /api/ai/usage-stats` (real call count + token totals from `AIRequestLog`, last 7 d).
+- **Gated (🔌)** — Voice notes returns 501 (Whisper transcription not wired). Email scan returns 501 (needs IMAP integration first).
+- **Why it serves the broker** — 90 sec saved × dozens of inquiries per day × every broker = the differentiation pitch.
 
 ---
 
 ## Listings
 
 ### `/properties` — PropertiesList.tsx · ✅ Real
-- **Purpose** — portfolio overview, find a listing fast, do bulk operations.
-- **Wired** — real `/properties` GET with q / status / offer_type / property_type filters, grid + table views, multi-select with bulk status change + bulk delete + per-row duplicate, real CSV export (`window.open('/api/exports/properties.csv')`), New listing opens QuickCreate which POSTs.
-- **Missing** — saved filter presets ("My active sales > 1M"), bulk tag, bulk assign-agent, map view, "sort by" controls, sticky toolbar on scroll.
-- **v1 should** — saved views per agent, bulk assign to colleague, switchable map / grid / list, column chooser.
+- **Purpose** — portfolio overview, find a listing fast, bulk-operate.
+- **Wired** — `/properties` with q / status / offer_type / property_type filters, grid + table views, multi-select bulk status change + bulk delete + per-row duplicate (`POST /properties/{id}/duplicate`), real CSV export, New listing via QuickCreate POST.
+- **Gaps** — saved filter presets, bulk tag, bulk assign-agent, map view, column chooser, sort controls.
 
-### `/properties/$id` — PropertyDetail.tsx · 🟡 Mixed
-- **Purpose** — single source of truth for one listing; everything touches this page.
-- **Wired** — real `/properties/{id}` fetch with all fields, hero gallery from media, 6 tabs (Overview / Features / Floor plans / Documents / Leads / Viewings — the latter three are placeholders), portal-publication sidebar with real `last_synced_at` per portal, Share button copies the URL, Send-exposé opens QuickCreate compose dialog.
-- **Mocked** — Edit button (toasts), the Documents / Leads / Viewings inline tabs (empty states), the "Assigned agent" mini-card (hardcoded to Sophie Müller regardless of real agent), Activity timeline (only shows created/updated).
-- **Missing** — actual edit form (the QuickCreate property form is for new only; needs an Edit mode that prefills + PATCHes), media upload with image cropping + reorder, sticky-note feature, IAZI valuation panel, related leads + viewings inline.
-- **v1 should** — every field editable inline, media manager with drag-reorder + set-primary, inline leads and viewings linked to this property, sticky notes per property (broker shorthand), one-click "Generate exposé PDF".
+### `/properties/$id` — PropertyDetail.tsx · ✅ Real (read) · ✅ Real (edit handoff)
+- **Purpose** — single source of truth for one listing.
+- **Wired** — `/properties/{id}` fetch with all fields and media, hero gallery, 6 tabs, portal-publication sidebar with real `last_synced_at`, Share copies URL, Send-exposé opens compose dialog, **Edit button now links to `/properties/$id/edit`** which is a real form.
+- **Gaps** — inline tabs (Documents / Leads / Viewings) still empty states; media re-order + upload UI; sticky notes; IAZI valuation panel (the integration seam is ready for the adapter).
+- **Why it serves the broker** — every conversation about this listing starts here.
+
+### `/properties/$id/edit` — PropertyEdit.tsx · ✅ Real **(NEW)**
+- **Purpose** — actual edit form, was missing before.
+- **Wired** — pre-fills from `/properties/{id}`, PATCH with all fields, navigates back to detail on success, invalidates list cache.
+- **Gaps** — no media management on this page yet (separate UI), no inline activity log.
 
 ### `/smart-listing` — SmartListing.tsx · 🟠 Mock
-- **Purpose** — Nestermind's signature: per-visitor personalized public listing pages. Family-mode shows schools first, investor-mode shows yield, etc.
-- **Wired** — nothing. UI shows a persona switcher (Family / Investor / Couple / Professional) with prebaked content for each.
-- **Missing** — real public route `/p/<reference>` that serves a personalized SSR page based on visitor signals (UTM / referrer / cookie); copy variants stored per property; A/B test framework; OG meta tags for portal sharing.
-- **v1 should** — produce a real, indexable, public landing page per property with persona detection from referrer + cookie; analytics on which variant converts.
+- **Purpose** — per-visitor personalized public listing pages (Nestermind's signature).
+- **Wired** — persona switcher UI (Family / Investor / Couple / Professional) with pre-baked content per persona.
+- **Gaps** — a real public route `/p/<reference>` with persona detection from referrer / cookie; per-property copy variants; A/B framework; OG meta tags.
+- **Why it serves the broker** — main marketing channel; currently a demo of the idea.
 
-### `/publication` — Publication.tsx · 🟠 Mock
-- **Purpose** — multi-portal publication control center. The broker needs to know: which listings are live where, sync errors, top-listing spend.
-- **Wired** — nothing real. Hardcoded list of 7 portals with fake live/queued/error counts, switches that toast, "Sync all" button that toasts.
-- **Missing** — real per-portal feed sync (requires partner contracts — see `integrations-evaluation.md`); per-portal field-level publication control (some portals don't accept all fields); top-listing booking UI; portal-inquiry routing back to listing + contact.
-- **v1 should** — SwissRETS feed at `/api/feed/properties.xml` so any contracted portal can pull; sync state computed from each portal's confirmation webhooks; cost dashboard for top-listing spend.
+### `/publication` — Publication.tsx · 🔌 Honest gate
+- **Purpose** — multi-portal publication control center.
+- **Wired** — KPI cards driven by `/reports/portal-performance` (real counts of active / queued / error per portal computed from `PortalPublication` rows). **Sync All** posts to `/integrations/portals/sync-all` and returns a real result `{refreshed, errored, skipped}`. Per-portal cards read from `/integrations/` showing connection state (credentials configured or not). The catalog of 12 partner portals is seeded as `IntegrationProvider` rows with `adapter_status="stub"` so the moment a real adapter ships, the page lights up.
+- **Gaps** — the real portal adapters (ImmoScout24, Homegate, Newhome…) are stubs — they raise honest errors because partner contracts haven't been signed. SwissRETS XML feed at `/api/feed/properties.xml` not yet served (but is a one-day add).
+- **Why it serves the broker** — visibility into where listings are syndicated; this is one of the top complaints with CASAONE — opaque sync status.
 
 ---
 
 ## Contacts
 
 ### `/contacts` — ContactsList.tsx · ✅ Real
-- **Purpose** — directory of every person/company the agency interacts with; segment, search, bulk operate.
-- **Wired** — real `/contacts` GET with q / kind / status / owner / tag filters, multi-select with bulk-tag + bulk-delete, real CSV export, New contact via QuickCreate POSTs.
-- **Missing** — bulk assign-owner, bulk merge-duplicates, vCard export, address-sheet PDF, advanced filters (last activity, mortgage-capacity range, GDPR-consent-given), saved segments.
-- **v1 should** — saved segments ("buyers in Zürich, budget > 2M"), bulk message from selection, "merge duplicates" wizard triggered from dashboard alert.
+- **Purpose** — directory of every person / company; segment, search, bulk operate.
+- **Wired** — `/contacts` GET with q / kind / status / owner / tag filters; multi-select bulk-tag + bulk-delete; real CSV export; New contact via QuickCreate POST.
+- **Gaps** — bulk assign-owner, bulk merge wizard, vCard export, address-sheet PDF, advanced filters (last activity, mortgage-capacity range), saved segments.
 
-### `/contacts/$id` — ContactDetail.tsx · 🟡 Mixed
-- **Purpose** — relationship hub for one person. Should let a broker walk in cold and pick up where the agency left off.
-- **Wired** — real `/contacts/{id}` fetch with personal data, addresses, GDPR consent, newsletter opt-in, notes, real search-profiles list, real recent-activities feed; Message / Send-exposé open dialogs.
-- **Mocked** — Edit button toasts; "Add search profile" toasts (backend endpoint EXISTS at `/contacts/{id}/search-profiles` but not wired to a form); "Properties" and "Documents" inline tabs are placeholders; owner-agent card hardcoded.
-- **Missing** — full edit form, search-profile create form with map polygon, linked properties (currently owns / previously rented / inquired about), mortgage-capacity form, KYC document upload, contact-merge UI.
-- **v1 should** — single timeline of every email, SMS, viewing, document — every interaction; search-profile editor with polygon-drawn area on map; mortgage calculator inline.
+### `/contacts/$id` — ContactDetail.tsx · ✅ Real (read)
+- **Purpose** — relationship hub for one person.
+- **Wired** — `/contacts/{id}` fetch with personal data, addresses, GDPR consent, real search profiles, real activity feed; Message / Send-exposé open dialogs.
+- **Gaps** — edit form still TBD; search-profile editor with map polygon; linked properties tab; mortgage calculator; KYC upload; merge-duplicates UI (backend endpoint exists).
+- **Why it serves the broker** — walks in cold to any conversation and picks up where the agency left off.
 
 ### `/leads` — LeadsKanban.tsx · ✅ Real
-- **Purpose** — visual sales funnel; move deals across stages, spot stuck ones, see pipeline value.
-- **Wired** — real `/leads/kanban` (data grouped by stage), **drag-and-drop between columns with PATCH `/leads/{id}/stage`** (optimistic update, persists on reload), New lead opens QuickCreate.
-- **Missing** — click a card → drawer with lead detail; in-column reorder (priority within a stage); won/lost reasons captured on drop into those columns; stage automation rules (drop into "Viewing scheduled" → auto-create a Task).
-- **v1 should** — clicking a card slides in an edit drawer; dropping into Won prompts "won at price?" and "commission?"; dropping into Lost prompts a structured reason picker; per-stage automation rules in Settings.
+- **Purpose** — visual sales funnel.
+- **Wired** — `/leads/kanban` data grouped by stage; **drag-drop between columns with PATCH `/leads/{id}/stage`** (optimistic, persists on reload); New lead via QuickCreate POST.
+- **Gaps** — click-card → edit drawer; won/lost reason capture on drop; stage automation rules.
+- **Why it serves the broker** — the way Swiss brokers actually track deals; the kanban makes "which deals are stuck?" answerable in one glance.
 
-### `/matching` — Matching.tsx · 🟠 Mock
-- **Purpose** — auto-suggest properties to buyers based on their search profiles; the "97% fit-score" experience from Nestermind.
-- **Wired** — nothing. Four hardcoded matches with fake scores. "Notify" button toasts.
-- **Missing** — real backend matching engine (intersect SearchProfile filters with active Property attributes, score on soft criteria); "Match" model (precomputed Property×SearchProfile, dedup on notify); auto-trigger on new Property publish.
-- **v1 should** — overnight job + on-publish trigger produces ranked matches; UI groups by contact (show me the buyers for THIS new listing) and by property (show me the listings for THIS buyer); one-click "Notify all" with smart-reply-style copy.
+### `/matching` — Matching.tsx · 🟠 Mock (superseded)
+- **Purpose** — auto-suggest properties for buyers.
+- **Wired** — hardcoded list of 4 mock matches.
+- **Note** — this page is **superseded by AI Hub → AI Matching tab**, which is real (deterministic scorer + optional LLM rationale). This route should probably redirect to `/ai?tab=match` or be removed.
 
 ---
 
 ## Operations
 
 ### `/viewings` — ViewingsCalendar.tsx · 🟢 Live read
-- **Purpose** — appointment management; week view + list view; post-viewing outcome capture.
-- **Wired** — real `/viewings` GET (200 limit), week-view calendar grid with viewings placed in time slots, list view, Schedule-viewing opens QuickCreate (which POSTs to API).
-- **Missing** — clicking a slot to create at that time, drag-resize to change duration, drag-move to reschedule, outcome capture form (interested / made-offer / not-interested + signature), Google/M365 calendar sync (two-way), public booking page for prospects to self-serve viewings.
-- **v1 should** — click empty slot → quick-schedule with property pre-filled from context; drag to reschedule + auto-notify attendees; outcome form generates a viewing-protocol PDF.
+- **Purpose** — appointment management; week + list views; post-viewing outcome capture.
+- **Wired** — `/viewings` GET with 200-row limit; week-view grid; list view; New via QuickCreate POST.
+- **Gaps** — click-empty-slot to create at that time; drag-resize to change duration; drag-move to reschedule; outcome capture form (interested / made-offer / not-interested + protocol PDF); Google / M365 two-way calendar sync; public booking page.
 
-### `/communications` — CommunicationsHub.tsx · 🟢 Live read
-- **Purpose** — outbound comms center: templates, campaign builder, message log.
-- **Wired** — real `/communications/templates`, `/communications/messages` (paginated), `/communications/campaigns`. Compose opens QuickCreate.
-- **Missing** — template editor (today only the list shows, no create/edit), campaign builder (recipient picker → template → schedule), inbox tab (forwards to /inbox), real send mechanism (SMTP).
-- **v1 should** — Canva-style template editor with merge tags (`{{contact.first_name}}`, `{{property.title}}`), campaign builder w/ A-B test, real send via connected mail provider with bounce + open tracking.
+### `/communications` — CommunicationsHub.tsx · 🟢 Live read + ✅ Templates CRUD elsewhere
+- **Purpose** — outbound comms center: templates, campaigns, message log.
+- **Wired** — `/communications/templates`, `/communications/messages` (paginated), `/communications/campaigns`. Compose opens QuickCreate. **Template CRUD is now in Settings → Templates** with real `POST /communications/templates` etc.
+- **Gaps** — campaign builder wizard (recipient picker → template → schedule), real send via connected mail provider, bounce + open tracking.
 
-### `/documents` — DocumentsList.tsx · 🟢 Live read
-- **Purpose** — every document the agency stores (exposés, contracts, protocols, certificates, invoices).
-- **Wired** — real `/documents` GET with kind filter, table renders all 60 seeded docs, Upload / Generate / Download buttons toast.
-- **Missing** — real file upload to media storage; PDF generator (server-side) for exposés, viewing protocols, brokerage contracts; e-signature integration (Skribble sandbox is wirable); document templates with merge fields; version history.
-- **v1 should** — drag-drop upload to S3 or local mediafiles; "Generate exposé" produces a real PDF using the property's data and the agency branding; Skribble round-trip e-signature with status badge.
+### `/documents` — DocumentsList.tsx · ✅ Real (upload) · 🔌 (generate)
+- **Purpose** — every document the agency stores or needs to generate.
+- **Wired** — `/documents` GET with kind filter; **real multipart file upload** to `MEDIA_ROOT/documents/YYYY/MM/` via `Document.file` FileField; per-row download fetches the actual stored file; metadata edit.
+- **Gaps** — server-side PDF generator for exposés / viewing protocols / brokerage contracts (WeasyPrint is the planned path); e-signature integration (Skribble adapter is the next-to-write); version history.
 
-### `/tasks` — TasksList.tsx · 🟡 Mixed
-- **Purpose** — todos and reminders, often linked to a property or contact.
-- **Wired** — real `/tasks` GET with status filter + mine toggle, status tabs, New-task via QuickCreate POSTs to API, checkbox shows done state.
-- **Missing** — checkbox doesn't actually PATCH done; no edit drawer; no recurring tasks; no reminder notifications.
-- **v1 should** — checkbox toggles `status='done'` via PATCH; click row → edit drawer; reminders fire push/email at `due_at - notify_offset`.
+### `/tasks` — TasksList.tsx · ✅ Real (create) · 🟡 Partial (toggle)
+- **Purpose** — todos + reminders, often linked to a property or contact.
+- **Wired** — `/tasks` GET with status filter + mine toggle; New-task POSTs via QuickCreate.
+- **Gaps** — checkbox click doesn't PATCH `status='done'` yet; no edit drawer; no recurring tasks; no scheduled reminder notifications.
 
 ### `/mandates` — Mandates.tsx · 🟠 Mock
-- **Purpose** — owner-mandate lifecycle: track expiry, renew, send quarterly reports to owners.
-- **Wired** — nothing real. Hardcoded list of 4 mandates with fake stats and report previews.
-- **Missing** — Mandate model in the backend (currently doesn't exist as an entity); expiry monitoring (cron); owner-portal magic-link route; PDF report generator; auto-email scheduler.
-- **v1 should** — Mandate is a real entity linking Property + Contact (owner) + commission terms + expiry; weekly cron emails owners a real PDF activity report; magic-link route at `/owner/<token>` shows the owner-only view.
+- **Purpose** — owner-mandate lifecycle: track expiry, renew, quarterly owner reports.
+- **Wired** — UI only. Hardcoded list of 4 mandates with fake stats and report previews.
+- **Gaps** — Mandate model in the backend (currently doesn't exist as an entity); expiry monitoring cron; owner-portal magic-link route; PDF report generator; auto-email scheduler.
+- **Why it serves the broker** — owners demanding "what are you doing for my listing?" is the #1 retention issue; live reports answer that without a phone call.
 
 ---
 
 ## Admin
 
-### `/integrations` — Integrations.tsx · 🟡 Mixed (1 of 36 actually connected)
-- **Purpose** — connect external services (portals, email, valuation, signing); the honesty page about what's real.
-- **Wired** — OpenStreetMap (genuinely active on the property address autocomplete); the page itself renders 36 integrations across 8 categories with status badges; per-service Sheet routes to the correct flow (OAuth simulation / IMAP credentials form / API-key form / feed-URL copy / partner-request form). All flows toast — none actually call third-party APIs.
-- **Missing** — real OAuth handshakes for Gmail / M365 / Bexio / Stripe; real IMAP/SMTP credential storage + connection test; real Anthropic API-key encryption + storage; production XML feed at `/api/feed/properties.xml`; partner-request emails actually getting sent.
-- **v1 should** — at least the ⏯ "Available" integrations are actually wirable (the user clicks Connect and gets a real result), and the 🔒 "Partner" ones send a real email to a sales address.
+### `/integrations` — Integrations.tsx · ✅ Real (config) · 🔌 (most adapters)
+- **Purpose** — connect external services; the honest source-of-truth for what's connected.
+- **Wired** — full CRUD on `IntegrationCredential` (per-agency, per-provider): `GET /integrations/`, `PUT /integrations/{slug}/` (save config), `DELETE /integrations/{slug}/` (disconnect), `POST /integrations/{slug}/test` (calls the adapter's `test()` method, returns real success or honest "not implemented" error). 35+ providers seeded across portals, photo, e-sign, accounting, AI, SMS, valuation. Each row shows real status (`configured` / `not_configured` / `error`) + `last_synced_at` + `last_error`.
+- **Real adapters today** — Infomaniak (chat), Anthropic (chat, ready). Everything else has the stub adapter that responds with `AdapterNotImplemented`.
+- **Gaps** — OAuth handshake flows (Gmail / M365 / Bexio / Stripe); per-provider config-schema forms in the UI (currently uses generic key/value).
+- **Why it serves the broker** — they can see at a glance what's actually connected and what's gated. No more lying buttons.
 
-### `/reports` — Reports.tsx · 🟠 Mock
-- **Purpose** — analytics across pipeline, agent performance, portal ROI, days-on-market.
-- **Wired** — nothing real. Four tabs of charts with hardcoded data series.
-- **Missing** — backend aggregation endpoints (mandate-period activity, agent leaderboard by closed value, portal CTR + cost ROI, days-on-market by type/region); date-range picker; PDF export per report; scheduled auto-email of weekly/monthly reports.
-- **v1 should** — every chart pulls from a real `/reports/<name>` endpoint with `?from=&to=` params; export to PDF; "Schedule this report to <email> weekly" toggle.
+### `/reports` — Reports.tsx · ✅ Real
+- **Purpose** — analytics: pipeline performance, agent KPIs, market signals.
+- **Wired** — five endpoints, all computed from the live DB:
+  - `/reports/revenue?months=12` — sum of `Lead.estimated_value` for `stage=won`, grouped by month
+  - `/reports/sources` — lead-source breakdown
+  - `/reports/agent-performance` — per-agent: leads_open, leads_won, leads_lost, viewings, pipeline_value
+  - `/reports/days-on-market` — histogram of active listings by published-at age
+  - `/reports/portal-performance` — count by portal × status (active / queued / error). View / lead counts return `null` until partner sync ships — frontend shows an empty state instead of fake numbers.
+- **Gaps** — date-range picker; PDF export per report; scheduled auto-email of weekly / monthly reports.
 
-### `/settings` (10 tabs) — Settings.tsx · 🟡 Mixed
-- **Purpose** — agency, team, branding, templates, languages, integrations, billing, security, profile.
-- **Wired** — Profile tab (real PATCH `/auth/me`), Agency tab (real PATCH `/agencies/me`), Languages tab (toggles), Team tab (shows mock list).
-- **Missing** — Branding (logo upload + color picker no persistence), Email/Calendar (no OAuth flows), Templates (placeholder linking to /communications), Integrations (placeholder linking to /integrations), Billing (no Stripe), Security (2FA toggle does nothing, no password change form, no active-sessions list, "Sign out everywhere" is a stub).
-- **v1 should** — every tab persists its values; Branding actually uploads logos and applies brand colour to exposés; Security has a real 2FA enrolment flow + recovery codes + session list with revoke.
+### `/settings` (11 tabs) — Settings.tsx · ✅ Mostly real
+- **Purpose** — agency, team, branding, templates, languages, integrations summary, AI provider choice, billing, security, profile.
+- **Wired** —
+  - **Profile** — PATCH `/auth/me`
+  - **Agency** — PATCH `/agencies/me`
+  - **Branding** — logo URL + brand-color + accent-color persist via agency PATCH
+  - **Templates** — full CRUD on `MessageTemplate` (new this pass)
+  - **Integrations summary** — reads from `/integrations/`, click-through to `/integrations`
+  - **AI** (new) — pick provider preference via `agency.ai_provider_slug`; resolves to whichever AI credential is configured
+  - **Languages** — list rendered with toggles (save TBD)
+- **Gaps** — Team (invite flow), Email & Calendar (OAuth flow), Billing (Stripe), Security (2FA enrolment, password change, active-sessions list).
 
 ---
 
 ## Misc
 
 ### `*` — NotFound.tsx · ✅ Real (for what it is)
-- **Purpose** — 404 fallback.
-- **Wired** — renders, link back to dashboard.
-- **Should** — log the 404 path so we can audit broken links.
+- 404 fallback with a link back to dashboard.
 
 ---
 
-## Summary by status
+## Summary
 
 | Status | Count | Pages |
 |---|---|---|
-| ✅ Real | 5 | Login, Dashboard, PropertiesList, ContactsList, LeadsKanban |
-| 🟢 Live read | 3 | ViewingsCalendar, CommunicationsHub, DocumentsList |
-| 🟡 Mixed | 5 | PropertyDetail, ContactDetail, TasksList, Settings, Integrations |
-| 🟠 Mock | 8 | ForgotPassword, Inbox, AI, SmartListing, Publication, Matching, Mandates, Reports |
+| ✅ Real | 12 | Login, Dashboard, Inbox, AI Hub (4 of 6 tabs), PropertiesList, PropertyDetail, PropertyEdit, ContactsList, ContactDetail (read), LeadsKanban, DocumentsList (upload), Integrations (config), Reports, Settings (most tabs) |
+| 🟢 Live read | 2 | ViewingsCalendar, CommunicationsHub |
+| 🔌 Honest gate | 4 | Publication (sync wired, adapters stubbed), AI Hub voice + email-scan tabs, Documents PDF generation, Email-integration parts of Settings |
+| 🟠 Mock | 4 | ForgotPassword (no SMTP), SmartListing (showcase only), Matching (superseded by AI Hub tab), Mandates (no model yet) |
 | ✅ NotFound | 1 | NotFound |
+
+## What broke the audit assumption since the last pass
+
+Two big shifts:
+
+1. **The "integration seam" pattern.** Every partner integration is now a row in `IntegrationProvider` with a per-agency `IntegrationCredential`. The UI doesn't lie — it shows real connection state and gates partner features behind `IntegrationGate`. Wiring a real adapter is now mechanical: drop a file in `apps/integrations/adapters/<slug>.py` that implements `test()` (and optionally `chat()`, `publish()`, etc.) — the UI lights up without other changes.
+
+2. **AI is real, not a mock.** AI Atelier 4 of 6 tabs call Infomaniak through a real OpenAI-compatible adapter. Usage stats are computed from `AIRequestLog`. The AI matching tab uses a real deterministic scorer against real `SearchProfile` rows.
 
 ## Highest-leverage next moves
 
-If we prioritize **broker value per hour of work**, the order is roughly:
+1. **Property media re-order + upload UI** on the detail page (~1d). The file storage is ready; just needs the React component.
+2. **`Mandate` model + expiry cron + owner-portal magic-link route** (~2d). Currently the most-mocked module among broker-critical ones.
+3. **TasksList: PATCH on checkbox + edit drawer + recurring tasks** (~½d). Trivial-cost, immediate value.
+4. **ViewingsCalendar: click-empty-slot → schedule + outcome capture form** (~1d). Closes the post-viewing loop.
+5. **SwissRETS XML feed at `/api/feed/properties.xml`** (~1d). Single endpoint that unblocks every portal contract.
+6. **Gmail OAuth adapter** (~1–2d). Once any mail adapter ships, `EmailMessage` rows come from real mail and `/inbox` becomes the daily screen.
+7. **Skribble e-signature adapter** (~1d). Sandbox is public, no contract needed.
+8. **WeasyPrint exposé PDF generator** (~1–2d). Unlocks Documents `Generate` button + Smart-Listing share PDF.
+9. **`/p/<reference>` real public landing page** for Smart Listings (~2d).
+10. **Reports date-range picker + per-report PDF export + scheduled email** (~1d).
 
-1. **PropertyDetail edit form + media upload** — every broker edits listings daily. Currently you can only create, never edit. (~2 days)
-2. **TasksList: wire checkbox to PATCH `done`** + edit drawer + recurring tasks. (~half day)
-3. **ViewingsCalendar: click-empty-slot to create + outcome capture form**. Closes the post-viewing loop. (~1 day)
-4. **Mandates: real entity + expiry alerts on dashboard**. Currently we already detect stale listings; mandate expiry is the next obvious alert. (~1 day)
-5. **Real PDF generator for exposés** — server-side, uses property + agency branding. Unlocks Documents tab + Smart Listing share. (~1–2 days)
-6. **Anthropic API key in Settings + wire AI Atelier** — turns 6 mock tools into real ones. (~2 days)
-7. **Gmail / M365 OAuth + IMAP credentials** for the Inbox. Once one of these works, the Inbox becomes the broker's daily screen. (~2 days)
-8. **Reports — real aggregation endpoints + PDF export**. (~2 days)
-9. **Real publication feed (SwissRETS XML) at `/api/feed/properties.xml`** — unblocks any partner portal contract. (~1 day)
-
-The 🟠 mock pages (Inbox, AI, Smart Listing, Publication, Matching, Mandates, Reports) all look polished — they don't *need* to be functional to demo the product vision. But they're also where the moat is. The pages broker will pay for.
+The pattern is consistent: the data, models, and seams are in place; the remaining work is mostly **picking up adapters one at a time** rather than scaffolding new infrastructure.
