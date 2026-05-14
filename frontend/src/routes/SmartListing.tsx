@@ -164,7 +164,7 @@ export function SmartListing() {
               const Icon = s.icon
               return (
                 <div key={s.title} className="space-y-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[oklch(0.55_0.13_40/0.1)] text-[var(--clay)]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--clay-soft-strong)] text-[var(--clay)]">
                     <Icon className="h-4 w-4" />
                   </div>
                   <h3 className="text-lg font-semibold tracking-tight">{s.title}</h3>
@@ -175,7 +175,7 @@ export function SmartListing() {
           </div>
 
           {/* CTA */}
-          <div className="border-t bg-[oklch(0.55_0.13_40/0.04)] px-8 py-8">
+          <div className="border-t bg-[var(--clay-soft)] px-8 py-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="text-xs font-medium text-[var(--clay)]">Next step</div>
@@ -183,7 +183,7 @@ export function SmartListing() {
               </div>
               <Button
                 onClick={() => toast.success('Mock CTA — would open the booking page')}
-                className="h-11 bg-[var(--ink)] px-6 text-[var(--paper)] hover:bg-[var(--clay)]"
+                className="h-11 bg-[var(--clay)] px-6 text-white hover:bg-[var(--clay-hover)]"
               >
                 Book viewing
                 <ArrowRight className="ml-2 h-4 w-4" />

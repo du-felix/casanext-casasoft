@@ -177,7 +177,7 @@ export function UnifiedInbox() {
                   onClick={() => setFolder(f.id as any)}
                   className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors ${
                     active
-                      ? 'bg-[oklch(0.55_0.13_40/0.08)] font-medium text-[var(--clay)]'
+                      ? 'bg-[var(--clay-soft-strong)] font-medium text-[var(--clay)]'
                       : 'text-foreground/75 hover:bg-foreground/[0.04]'
                   }`}
                 >
@@ -229,7 +229,7 @@ export function UnifiedInbox() {
                   key={t.id}
                   onClick={() => setActive(t)}
                   className={`flex w-full flex-col gap-1 p-3 text-left transition-colors ${
-                    isActive ? 'bg-[oklch(0.55_0.13_40/0.06)]' : 'hover:bg-foreground/[0.03]'
+                    isActive ? 'bg-[var(--clay-soft)]' : 'hover:bg-foreground/[0.03]'
                   }`}
                 >
                   <div className="flex items-center gap-2">
@@ -281,7 +281,7 @@ export function UnifiedInbox() {
               </div>
 
               {active.contactSummary && (
-                <div className="border-b bg-[oklch(0.55_0.13_40/0.04)] px-4 py-3">
+                <div className="border-b bg-[var(--clay-soft)] px-4 py-3">
                   <div className="flex items-start gap-2">
                     <Sparkles className="mt-0.5 h-3.5 w-3.5 text-[var(--clay)]" />
                     <div className="flex-1">
@@ -339,7 +339,7 @@ function ReplyComposer({ thread }: { thread: Thread }) {
         <Button
           size="sm"
           onClick={() => toast.success('Reply sent · logged to timeline')}
-          className="bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]"
+          className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
         >
           <SendIcon className="mr-2 h-3 w-3" /> Send
         </Button>

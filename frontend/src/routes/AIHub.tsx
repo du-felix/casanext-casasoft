@@ -29,7 +29,7 @@ export function AIHub() {
         title="AI Atelier"
         description="Agentic shortcuts for listing, matching, drafting, and dictating — the work that drains a broker's day."
         actions={
-          <Badge className="gap-1.5 bg-[oklch(0.55_0.13_40/0.1)] text-[var(--clay)] hover:bg-[oklch(0.55_0.13_40/0.15)]">
+          <Badge className="gap-1.5 bg-[var(--clay-soft-strong)] text-[var(--clay)] hover:bg-[var(--clay-soft-strong)]">
             <Sparkles className="h-3 w-3" /> 14.2h saved this week
           </Badge>
         }
@@ -118,7 +118,7 @@ export function AIHub() {
                 { contact: 'Alessandro Conti', property: 'Exklusive Villa mit Seesicht', fit: 94, why: 'Luxury budget · Lake view priority · Ticino italophone' },
               ].map((m) => (
                 <div key={m.contact} className="flex items-center gap-4 rounded-md border bg-card p-4">
-                  <div className="flex h-12 w-12 flex-col items-center justify-center rounded-md bg-[oklch(0.55_0.13_40/0.1)] text-[var(--clay)]">
+                  <div className="flex h-12 w-12 flex-col items-center justify-center rounded-md bg-[var(--clay-soft-strong)] text-[var(--clay)]">
                     <Sparkles className="h-4 w-4" />
                     <span className="text-[10px] font-medium">{m.fit}%</span>
                   </div>
@@ -278,7 +278,7 @@ function PDFDropzone() {
         }}
         onClick={fakeExtract}
         className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-md border-2 border-dashed p-12 text-center transition-colors ${
-          dragged ? 'border-[var(--clay)] bg-[oklch(0.55_0.13_40/0.05)]' : 'border-border bg-muted/30'
+          dragged ? 'border-[var(--clay)] bg-[var(--clay-soft)]' : 'border-border bg-muted/30'
         }`}
       >
         <Upload className="h-8 w-8 text-muted-foreground" />
@@ -342,7 +342,7 @@ function SmartReplyDemo() {
         <div className="flex gap-2">
           <Button
             onClick={() => toast.success('Reply sent · timeline updated')}
-            className="bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]"
+            className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
           >
             <Mail className="mr-2 h-4 w-4" /> Send
           </Button>
@@ -352,7 +352,7 @@ function SmartReplyDemo() {
         </div>
       </div>
       <div className="space-y-3">
-        <div className="rounded-md border bg-[oklch(0.55_0.13_40/0.04)] p-4">
+        <div className="rounded-md border bg-[var(--clay-soft)] p-4">
           <div className="text-xs font-medium text-[var(--clay)]">
             Grounded in
           </div>
@@ -400,8 +400,8 @@ function VoiceDemo() {
           }}
           className={`relative flex h-24 w-24 items-center justify-center rounded-full transition-all ${
             recording
-              ? 'bg-[var(--clay)] text-[var(--paper)] ring-8 ring-[oklch(0.55_0.13_40/0.2)]'
-              : 'bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]'
+              ? 'bg-[var(--clay)] text-[var(--paper)] ring-8 ring-[var(--clay-soft-strong)]'
+              : 'bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]'
           }`}
         >
           <Mic className="h-8 w-8" />

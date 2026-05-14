@@ -244,7 +244,7 @@ function DemoButton({
     <button
       type="button"
       onClick={onUse}
-      className="group flex flex-col gap-0.5 rounded-md border border-[var(--hairline)] bg-background px-3 py-2 text-left transition-colors hover:border-[var(--clay)] hover:bg-[oklch(0.55_0.13_40/0.04)]"
+      className="group flex flex-col gap-0.5 rounded-md border border-[var(--hairline)] bg-background px-3 py-2 text-left transition-colors hover:border-[var(--clay)] hover:bg-[var(--clay-soft)]"
     >
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-medium text-[var(--ink)]/75">{role}</span>

@@ -132,7 +132,7 @@ export function Sidebar({
                         'relative flex items-center rounded-md text-sm transition-colors',
                         isCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2 py-1.5',
                         active
-                          ? 'bg-[oklch(0.55_0.13_40/0.08)] font-medium text-[var(--clay)]'
+                          ? 'bg-[var(--clay-soft-strong)] font-medium text-[var(--clay)]'
                           : 'text-[var(--ink)]/75 hover:bg-[var(--ink)]/[0.04] hover:text-[var(--ink)]',
                       )}
                     >

@@ -190,7 +190,7 @@ export function Integrations() {
               onClick={() => setFilter('all')}
               className={`rounded-full border px-3 py-1 text-xs transition-colors ${
                 filter === 'all'
-                  ? 'border-[var(--clay)] bg-[oklch(0.55_0.13_40/0.08)] text-[var(--clay)]'
+                  ? 'border-[var(--clay)] bg-[var(--clay-soft-strong)] text-[var(--clay)]'
                   : 'border-transparent text-muted-foreground hover:bg-muted'
               }`}
             >
@@ -204,7 +204,7 @@ export function Integrations() {
                   onClick={() => setFilter(c.id)}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors ${
                     filter === c.id
-                      ? 'border-[var(--clay)] bg-[oklch(0.55_0.13_40/0.08)] text-[var(--clay)]'
+                      ? 'border-[var(--clay)] bg-[var(--clay-soft-strong)] text-[var(--clay)]'
                       : 'border-transparent text-muted-foreground hover:bg-muted'
                   }`}
                 >
@@ -274,7 +274,7 @@ function IntegrationCard({
   return (
     <button
       onClick={onOpen}
-      className="group flex flex-col items-start gap-3 rounded-lg border bg-card p-4 text-left transition-colors hover:border-[var(--clay)] hover:bg-[oklch(0.55_0.13_40/0.03)]"
+      className="group flex flex-col items-start gap-3 rounded-lg border bg-card p-4 text-left transition-colors hover:border-[var(--clay)] hover:bg-[var(--clay-soft)]"
     >
       <div className="flex w-full items-start justify-between gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted text-xs font-semibold uppercase">
@@ -378,7 +378,7 @@ function OAuthPanel({ name, onDone }: { name: string; onDone: () => void }) {
         </ul>
       </div>
       <Button
-        className="w-full bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]"
+        className="w-full bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
         onClick={() => {
           toast.loading(`Redirecting to ${name}…`, { id: 'oauth' })
           setTimeout(() => {
@@ -449,7 +449,7 @@ function CredentialsPanel({ onDone }: { onDone: () => void }) {
           onChange={(e) => setForm({ ...form, password: e.target.value })}
         />
       </div>
-      <Button type="submit" className="w-full bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]">
+      <Button type="submit" className="w-full bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]">
         Test &amp; connect
       </Button>
     </form>
@@ -479,7 +479,7 @@ function ApiKeyPanel({ name, onDone }: { name: string; onDone: () => void }) {
         />
         <p className="text-xs text-muted-foreground">Get a key from {name} → API settings. Stored encrypted.</p>
       </div>
-      <Button type="submit" className="w-full bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]">
+      <Button type="submit" className="w-full bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]">
         Save key
       </Button>
     </form>
@@ -562,7 +562,7 @@ function PartnerPanel({ name, onDone }: { name: string; onDone: () => void }) {
             onChange={(e) => setForm({ ...form, message: e.target.value })}
           />
         </div>
-        <Button type="submit" className="w-full bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]">
+        <Button type="submit" className="w-full bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]">
           Request access
         </Button>
       </form>

@@ -100,9 +100,9 @@ function KindPicker() {
         <button
           key={id}
           onClick={() => open(id)}
-          className="group flex flex-col items-start gap-2 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:border-[var(--clay)] hover:bg-[oklch(0.55_0.13_40/0.04)]"
+          className="group flex flex-col items-start gap-2 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:border-[var(--clay)] hover:bg-[var(--clay-soft)]"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted group-hover:bg-[oklch(0.55_0.13_40/0.1)] group-hover:text-[var(--clay)]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted group-hover:bg-[var(--clay-soft-strong)] group-hover:text-[var(--clay)]">
             <Icon className="h-4 w-4" />
           </div>
           <div>
@@ -132,7 +132,7 @@ function FormActions({
       <Button
         type="submit"
         disabled={loading}
-        className="bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]"
+        className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
       >
         {loading ? 'Saving…' : label}
       </Button>
@@ -249,7 +249,7 @@ function PropertyForm({ onDone }: { onDone: () => void }) {
           placeholder="Short marketing description…"
         />
       </div>
-      <div className="rounded-md border bg-[oklch(0.55_0.13_40/0.05)] p-3">
+      <div className="rounded-md border bg-[var(--clay-soft)] p-3">
         <div className="flex items-center gap-2 text-sm">
           <Sparkles className="h-4 w-4 text-[var(--clay)]" />
           <span className="font-medium">AI shortcut</span>

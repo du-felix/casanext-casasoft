@@ -65,7 +65,7 @@ export function ForgotPasswordPage() {
                     placeholder="you@studio.ch"
                   />
                 </div>
-                <Button type="submit" className="group h-11 w-full bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]">
+                <Button type="submit" className="group h-11 w-full bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]">
                   Send reset link
                   <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </Button>

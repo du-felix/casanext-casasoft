@@ -102,7 +102,7 @@ export function ContactsList() {
       </Card>
 
       {selected.size > 0 && (
-        <Card className="border-[var(--clay)]/40 bg-[oklch(0.55_0.13_40/0.05)]">
+        <Card className="border-[var(--clay)]/40 bg-[var(--clay-soft)]">
           <CardContent className="flex flex-wrap items-center gap-3 p-3">
             <div className="font-mono text-xs font-medium">
               {selected.size} selected
@@ -178,7 +178,7 @@ export function ContactsList() {
           </TableHeader>
           <TableBody>
             {query.data?.items.map((c) => (
-              <TableRow key={c.id} className={selected.has(c.id) ? 'bg-[oklch(0.55_0.13_40/0.04)]' : ''}>
+              <TableRow key={c.id} className={selected.has(c.id) ? 'bg-[var(--clay-soft)]' : ''}>
                 <TableCell>
                   <Checkbox checked={selected.has(c.id)} onCheckedChange={() => toggle(c.id)} />
                 </TableCell>
