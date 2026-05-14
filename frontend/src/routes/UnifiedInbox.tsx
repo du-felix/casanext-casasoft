@@ -192,7 +192,7 @@ export function UnifiedInbox() {
           </div>
 
           <div className="mt-6">
-            <div className="px-2 font-mono text-[9px] uppercase tracking-[0.22em] text-muted-foreground">Intent</div>
+            <div className="px-2 text-xs font-medium text-muted-foreground">Intent</div>
             <div className="mt-2 space-y-0.5">
               {[
                 { label: 'Viewing request', value: THREADS.filter(t => t.intent === 'viewing').length, color: 'bg-violet-500' },
@@ -235,7 +235,7 @@ export function UnifiedInbox() {
                   <div className="flex items-center gap-2">
                     <ChannelIcon ch={t.channel} />
                     <span className={`flex-1 truncate text-sm ${t.unread ? 'font-semibold' : ''}`}>{t.from}</span>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{t.time}</span>
+                    <span className="text-xs font-medium text-muted-foreground">{t.time}</span>
                   </div>
                   <div className={`truncate text-sm ${t.unread ? 'font-medium' : 'text-muted-foreground'}`}>{t.subject}</div>
                   <div className="line-clamp-1 text-xs text-muted-foreground">{t.preview}</div>
@@ -285,7 +285,7 @@ export function UnifiedInbox() {
                   <div className="flex items-start gap-2">
                     <Sparkles className="mt-0.5 h-3.5 w-3.5 text-[var(--clay)]" />
                     <div className="flex-1">
-                      <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--clay)]">
+                      <div className="text-xs font-medium text-[var(--clay)]">
                         AI · Buyer summary
                       </div>
                       <p className="mt-1 text-xs text-foreground/85">{active.contactSummary}</p>
@@ -315,7 +315,7 @@ function ReplyComposer({ thread }: { thread: Thread }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+        <div className="text-xs font-medium text-muted-foreground">
           Reply to {thread.from}
         </div>
         <button
@@ -324,7 +324,7 @@ function ReplyComposer({ thread }: { thread: Thread }) {
               `Bonjour ${thread.from.split(' ')[0]},\n\nMerci pour votre message. Je vous propose deux créneaux pour la visite :\n— Jeudi à 18 h 30\n— Samedi à 11 h\n\nLequel vous conviendrait ?\n\nCordialement,\nSophie`,
             )
           }
-          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--clay)] hover:text-[var(--clay-hover)]"
+          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--clay)] hover:text-[var(--clay-hover)]"
         >
           <Sparkles className="h-3 w-3" /> Smart-reply
         </button>

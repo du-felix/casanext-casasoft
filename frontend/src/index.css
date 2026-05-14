@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -46,20 +46,17 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Instrument Serif", ui-serif, "Iowan Old Style", Georgia, serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 
 :root {
-  /* Editorial / paper system — used on auth & marketing surfaces */
-  --paper: oklch(0.965 0.012 85);
+  --paper: oklch(0.985 0.005 80);
   --ink: oklch(0.18 0.012 60);
   --clay: oklch(0.52 0.13 40);
   --clay-hover: oklch(0.45 0.13 40);
-  --hairline: oklch(0.85 0.014 80);
+  --hairline: oklch(0.9 0.006 80);
 
-  /* shadcn neutral system — used inside the app */
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0.01 264);
   --card: oklch(1 0 0);
@@ -96,7 +93,7 @@
 }
 
 .dark {
-  --paper: oklch(0.135 0.012 60);
+  --paper: oklch(0.155 0.012 60);
   --ink: oklch(0.94 0.008 80);
   --clay: oklch(0.68 0.13 40);
   --clay-hover: oklch(0.74 0.13 40);
@@ -146,47 +143,11 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
-    font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
+    font-feature-settings: "ss01" 1, "cv11" 1;
   }
 }
 
-/* Editorial paper surface — used on auth */
-.paper {
-  background: var(--paper);
-  color: var(--ink);
-  background-image:
-    radial-gradient(at 12% 18%, oklch(1 0 0 / 0.4) 0px, transparent 50%),
-    radial-gradient(at 88% 92%, oklch(0.55 0.13 40 / 0.06) 0px, transparent 55%);
-}
-.paper-grain {
-  position: relative;
-}
-.paper-grain::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.5;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
-
-/* Entrance choreography */
-@keyframes editorial-rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.rise {
-  animation: editorial-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* Underline that grows on focus — used in editorial forms */
+/* Underline that grows on focus — used in inline forms */
 .field-underline {
   position: relative;
 }
@@ -205,3 +166,10 @@
 .field-underline:focus-within::after {
   transform: scaleX(1);
 }
+
+/* Subtle entrance for hero sections */
+@keyframes editorial-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rise { animation: editorial-rise 600ms cubic-bezier(0.16, 1, 0.3, 1) both; }

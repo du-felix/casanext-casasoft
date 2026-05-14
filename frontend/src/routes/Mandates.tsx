@@ -234,19 +234,19 @@ export function Mandates() {
                 <CardContent>
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Inquiries</div>
+                      <div className="text-xs font-medium text-muted-foreground">Inquiries</div>
                       <div className="text-xl font-semibold tabular-nums">{m.inquiries}</div>
                     </div>
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Viewings</div>
+                      <div className="text-xs font-medium text-muted-foreground">Viewings</div>
                       <div className="text-xl font-semibold tabular-nums">{m.viewings}</div>
                     </div>
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Days on market</div>
+                      <div className="text-xs font-medium text-muted-foreground">Days on market</div>
                       <div className="text-xl font-semibold tabular-nums">{m.daysOnMarket}</div>
                     </div>
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Portal CTR</div>
+                      <div className="text-xs font-medium text-muted-foreground">Portal CTR</div>
                       <div className="text-xl font-semibold tabular-nums">3.4 %</div>
                     </div>
                   </div>
@@ -303,7 +303,7 @@ function KpiCard({ label, value, hint, tone }: { label: string; value: number | 
   return (
     <Card>
       <CardContent className="p-5">
-        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">{label}</div>
+        <div className="text-xs font-medium text-muted-foreground">{label}</div>
         <div className={`mt-2 text-2xl font-semibold tabular-nums ${tone === 'amber' ? 'text-amber-600' : ''}`}>
           {value}
         </div>

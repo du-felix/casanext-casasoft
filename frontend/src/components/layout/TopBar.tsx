@@ -52,7 +52,7 @@ export function TopBar() {
           className="gap-2 text-[var(--ink)]/75 hover:bg-[var(--ink)]/[0.04] hover:text-[var(--ink)]"
         >
           <Plus className="h-4 w-4" strokeWidth={1.75} />
-          <span className="hidden font-mono text-[11px] uppercase tracking-[0.18em] sm:inline">
+          <span className="hidden text-xs font-medium sm:inline">
             Create
           </span>
         </Button>
@@ -80,7 +80,7 @@ export function TopBar() {
               </Avatar>
               <div className="hidden text-left sm:block">
                 <div className="text-sm font-medium">{user?.display_name}</div>
-                <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[var(--ink)]/55">
+                <div className="text-xs font-medium text-[var(--ink)]/55">
                   {user?.role}
                 </div>
               </div>
@@ -126,7 +126,7 @@ function NotificationsBell() {
       <PopoverContent align="end" className="w-80 p-0">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+            <div className="text-xs font-medium text-muted-foreground">
               Inbox
             </div>
             <div className="text-sm font-medium">Notifications</div>
@@ -161,7 +161,7 @@ function NotificationsBell() {
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">{n.title}</div>
                 <div className="line-clamp-1 text-xs text-muted-foreground">{n.body}</div>
-                <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                <div className="mt-0.5 text-xs font-medium text-muted-foreground">
                   {n.time}
                 </div>
               </div>

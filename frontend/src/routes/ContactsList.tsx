@@ -104,7 +104,7 @@ export function ContactsList() {
       {selected.size > 0 && (
         <Card className="border-[var(--clay)]/40 bg-[oklch(0.55_0.13_40/0.05)]">
           <CardContent className="flex flex-wrap items-center gap-3 p-3">
-            <div className="font-mono text-[11px] uppercase tracking-[0.18em]">
+            <div className="font-mono text-xs font-medium">
               {selected.size} selected
             </div>
             <div className="flex items-center gap-2">

@@ -26,6 +26,7 @@ import { AIHub } from '@/routes/AIHub'
 import { UnifiedInbox } from '@/routes/UnifiedInbox'
 import { SmartListing } from '@/routes/SmartListing'
 import { Mandates } from '@/routes/Mandates'
+import { Integrations } from '@/routes/Integrations'
 import { NotFound } from '@/routes/NotFound'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -199,6 +200,12 @@ const mandatesRoute = createRoute({
   component: Mandates,
 })
 
+const integrationsRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/integrations',
+  component: Integrations,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -223,6 +230,7 @@ export const routeTree = rootRoute.addChildren([
     documentsRoute,
     tasksRoute,
     mandatesRoute,
+    integrationsRoute,
     publicationRoute,
     reportsRoute,
     settingsRoute,

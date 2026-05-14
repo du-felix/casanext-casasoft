@@ -155,7 +155,7 @@ export function AIHub() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="rounded-md border bg-card p-4">
-                <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Source · DE</div>
+                <div className="text-xs font-medium text-muted-foreground">Source · DE</div>
                 <p className="mt-2 text-sm">
                   Helle 4.5-Zimmer-Wohnung in renovierter Liegenschaft an Toplage. Eigener Balkon mit Seesicht und moderner Küche.
                 </p>
@@ -167,7 +167,7 @@ export function AIHub() {
                   { lang: 'EN', text: 'Bright 4.5-room apartment in a renovated building in a top location. Private balcony with lake view and modern kitchen.' },
                 ].map((t) => (
                   <div key={t.lang} className="rounded-md border bg-card p-4">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">{t.lang}</div>
+                    <div className="text-xs font-medium text-muted-foreground">{t.lang}</div>
                     <p className="mt-2 text-sm">{t.text}</p>
                   </div>
                 ))}
@@ -242,7 +242,7 @@ function KpiCard({ label, value, icon: Icon }: { label: string; value: string; i
     <Card>
       <CardContent className="p-5">
         <div className="flex items-center justify-between">
-          <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">{label}</div>
+          <div className="text-xs font-medium text-muted-foreground">{label}</div>
           <Icon className="h-4 w-4 text-[var(--clay)]" />
         </div>
         <div className="mt-2 text-2xl font-semibold tabular-nums">{value}</div>
@@ -284,7 +284,7 @@ function PDFDropzone() {
         <Upload className="h-8 w-8 text-muted-foreground" />
         <div className="text-sm font-medium">Drop a PDF brochure here</div>
         <div className="text-xs text-muted-foreground">or click to choose a file</div>
-        <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--clay)]">
+        <div className="mt-2 text-xs font-medium text-[var(--clay)]">
           ✦ AI-powered field extraction
         </div>
       </div>
@@ -310,7 +310,7 @@ function PDFDropzone() {
               ['Price', 'CHF 2,150,000'],
             ].map(([k, v]) => (
               <div key={k}>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{k}</div>
+                <div className="text-xs font-medium text-muted-foreground">{k}</div>
                 <div className="font-medium">{v}</div>
               </div>
             ))}
@@ -330,7 +330,7 @@ function SmartReplyDemo() {
     <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <div className="space-y-3">
         <div className="rounded-md border bg-muted/40 p-4">
-          <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="text-xs font-medium text-muted-foreground">
             Original inquiry · Léa Dubois · Genève
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -353,7 +353,7 @@ function SmartReplyDemo() {
       </div>
       <div className="space-y-3">
         <div className="rounded-md border bg-[oklch(0.55_0.13_40/0.04)] p-4">
-          <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--clay)]">
+          <div className="text-xs font-medium text-[var(--clay)]">
             Grounded in
           </div>
           <ul className="mt-2 space-y-2 text-sm">
@@ -374,7 +374,7 @@ function SmartReplyDemo() {
           </ul>
         </div>
         <div className="rounded-md border p-4">
-          <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Tone</div>
+          <div className="text-xs font-medium text-muted-foreground">Tone</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {['Warm', 'Professional', 'Concise'].map((t) => (
               <Badge key={t} variant="outline" className="text-[10px]">
@@ -407,12 +407,12 @@ function VoiceDemo() {
           <Mic className="h-8 w-8" />
           {recording && <span className="absolute inset-0 animate-ping rounded-full bg-[var(--clay)]/40" />}
         </button>
-        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+        <div className="text-xs font-medium text-muted-foreground">
           {recording ? 'Recording · DE-CH' : 'Tap to record'}
         </div>
       </div>
       <div>
-        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+        <div className="text-xs font-medium text-muted-foreground">
           Recent · Tuesday 14:32
         </div>
         <p className="mt-2 text-sm">

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Eye, EyeOff } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Home } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuth } from '@/lib/auth'
@@ -31,263 +33,203 @@ export function LoginPage() {
   }
 
   return (
-    <div className="paper paper-grain relative min-h-screen w-full">
-      {/* Top rule + mast */}
-      <header className="relative z-10 mx-auto flex max-w-[1400px] items-center justify-between px-8 pt-8 sm:px-12 sm:pt-10">
-        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--ink)]/60">
-          Casanext — Sign in
-        </div>
-        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--ink)]/60">
-          Edition Nº 26 / MMXXVI
-        </div>
-      </header>
+    <div className="min-h-screen w-full bg-[var(--paper)] text-[var(--ink)]">
+      <div className="mx-auto grid min-h-screen max-w-[1400px] grid-cols-1 lg:grid-cols-[1fr_440px]">
+        {/* Left — brand panel */}
+        <section className="relative hidden flex-col justify-between border-r border-[var(--hairline)] p-12 lg:flex">
+          <Wordmark />
 
-      <div className="mx-auto max-w-[1400px] px-8 sm:px-12">
-        <div className="mt-6 h-px w-full bg-[var(--hairline)]" />
-      </div>
-
-      {/* Main spread */}
-      <main className="mx-auto grid min-h-[calc(100vh-200px)] max-w-[1400px] grid-cols-1 gap-y-16 px-8 py-16 sm:px-12 lg:grid-cols-[1.15fr_1fr] lg:gap-x-20 lg:py-24">
-        {/* Editorial column */}
-        <section className="relative flex flex-col justify-between">
-          <div className="rise" style={{ animationDelay: '0ms' }}>
-            <div className="font-mono text-[11px] uppercase tracking-[0.3em] text-[var(--clay)]">
-              The Atelier of Swiss Brokerage
-            </div>
-          </div>
-
-          <div className="rise space-y-8" style={{ animationDelay: '120ms' }}>
-            <h1
-              className="text-[var(--ink)]"
-              style={{
-                fontFamily: 'var(--font-display)',
-                fontStyle: 'italic',
-                fontSize: 'clamp(4.5rem, 12vw, 11rem)',
-                lineHeight: 0.88,
-                letterSpacing: '-0.04em',
-                fontWeight: 400,
-              }}
-            >
-              Casanext.
+          <div className="rise space-y-6">
+            <h1 className="max-w-md text-balance text-5xl font-semibold leading-[1.05] tracking-[-0.03em]">
+              The CRM real estate teams in Switzerland actually want to use.
             </h1>
-
-            <div className="max-w-md space-y-6">
-              <p
-                className="text-balance text-2xl leading-snug text-[var(--ink)]"
-                style={{ fontFamily: 'var(--font-display)', fontWeight: 400 }}
-              >
-                Property management,
-                <span className="italic"> distilled</span> for the
-                contemporary Swiss broker.
-              </p>
-              <p className="max-w-sm text-sm leading-relaxed text-[var(--ink)]/70">
-                One workspace for listings, clients, portals, and paperwork — designed
-                for the rhythms of a real estate practice, not the demands of a piece
-                of software.
-              </p>
-            </div>
-          </div>
-
-          <div
-            className="rise mt-10 flex flex-wrap items-end justify-between gap-6"
-            style={{ animationDelay: '280ms' }}
-          >
-            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--ink)]/55">
-              <div>Established 2026</div>
-              <div className="mt-1">Zürich · Genève · Lugano</div>
-            </div>
-            <div className="hidden font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--ink)]/40 lg:block">
-              № <span className="tabular-nums">012 / 240</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Form column */}
-        <section className="rise relative flex flex-col" style={{ animationDelay: '180ms' }}>
-          <div className="hidden h-px w-12 bg-[var(--clay)] lg:block" />
-          <div className="lg:mt-6">
-            <div className="font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--ink)]/55">
-              Chapter Nº 01 — Access
-            </div>
-            <h2
-              className="mt-3 text-3xl text-[var(--ink)]"
-              style={{ fontFamily: 'var(--font-display)', fontWeight: 400 }}
-            >
-              Welcome back to <span className="italic">your atelier</span>.
-            </h2>
-            <p className="mt-2 text-sm text-[var(--ink)]/65">
-              Sign in to continue with your portfolio.
+            <p className="max-w-md text-base leading-relaxed text-[var(--ink)]/70">
+              Listings, contacts, viewings, and portal sync — one workspace, four languages,
+              built for how brokers actually work.
             </p>
           </div>
 
-          {error && (
-            <Alert
-              variant="destructive"
-              className="mt-6 border-[oklch(0.7_0.15_30)]/30 bg-[oklch(0.95_0.04_30)]"
-            >
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+          <FeatureGrid />
+        </section>
 
-          <form onSubmit={handleSubmit} className="mt-8 space-y-7">
-            <Field label="Email">
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={loading}
-                className="w-full bg-transparent pb-2 pt-1 text-[15px] text-[var(--ink)] placeholder:text-[var(--ink)]/30 focus:outline-none disabled:opacity-50"
-                placeholder="you@studio.ch"
-              />
-            </Field>
+        {/* Right — form */}
+        <section className="flex flex-col justify-center px-6 py-10 lg:px-12">
+          <div className="mx-auto w-full max-w-sm">
+            <div className="mb-8 flex items-center gap-3 lg:hidden">
+              <LogoMark />
+              <span className="text-lg font-semibold tracking-tight">Casanext</span>
+            </div>
 
-            <Field
-              label="Password"
-              trailing={
-                <Link
-                  to="/forgot"
-                  className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--ink)]/55 transition-colors hover:text-[var(--clay)]"
-                >
-                  Forgot
-                </Link>
-              }
-            >
-              <div className="flex items-center">
-                <input
-                  type={showPassword ? 'text' : 'password'}
+            <div className="rise space-y-2">
+              <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
+              <p className="text-sm text-[var(--ink)]/65">
+                Sign in to continue with your portfolio.
+              </p>
+            </div>
+
+            {error && (
+              <Alert variant="destructive" className="mt-6">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+
+            <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
                   required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
-                  className="w-full bg-transparent pb-2 pt-1 text-[15px] tracking-wide text-[var(--ink)] placeholder:text-[var(--ink)]/30 focus:outline-none disabled:opacity-50"
-                  placeholder="••••••••••"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="ml-2 shrink-0 text-[var(--ink)]/50 transition-colors hover:text-[var(--ink)]"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
               </div>
-            </Field>
 
-            <div className="flex items-center justify-between pt-1">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  <Link
+                    to="/forgot"
+                    className="text-xs text-[var(--ink)]/60 transition-colors hover:text-[var(--clay)]"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={loading}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink)]/50 transition-colors hover:text-[var(--ink)]"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
               <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[var(--ink)]/75">
                 <Checkbox
                   checked={remember}
                   onCheckedChange={(v) => setRemember(Boolean(v))}
-                  className="h-4 w-4 rounded-none border-[var(--ink)]/40 data-[state=checked]:border-[var(--clay)] data-[state=checked]:bg-[var(--clay)]"
                 />
                 Keep me signed in
               </label>
+
+              <Button
+                type="submit"
+                disabled={loading}
+                className="group h-11 w-full bg-[var(--ink)] text-[var(--paper)] transition-colors hover:bg-[var(--clay)] disabled:opacity-60"
+              >
+                {loading ? (
+                  <span className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
+                    Signing in…
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    Sign in
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                )}
+              </Button>
+            </form>
+
+            <div className="mt-8 space-y-3 rounded-lg border border-[var(--hairline)] bg-white/40 p-4 text-xs dark:bg-white/[0.02]">
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--ink)]/70">Demo accounts</span>
+                <span className="text-[var(--ink)]/40">no production data</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <DemoButton
+                  role="Admin"
+                  email="admin@casanext.dev"
+                  password="admin123"
+                  onUse={() => {
+                    setEmail('admin@casanext.dev')
+                    setPassword('admin123')
+                  }}
+                />
+                <DemoButton
+                  role="Agent"
+                  email="agent@casanext.dev"
+                  password="agent123"
+                  onUse={() => {
+                    setEmail('agent@casanext.dev')
+                    setPassword('agent123')
+                  }}
+                />
+              </div>
             </div>
 
-            <Button
-              type="submit"
-              disabled={loading}
-              className="group h-12 w-full rounded-none bg-[var(--ink)] px-6 text-[13px] uppercase tracking-[0.18em] text-[var(--paper)] transition-colors hover:bg-[var(--clay)] disabled:opacity-60"
-            >
-              {loading ? (
-                <span className="flex items-center gap-3">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
-                  Signing in
-                </span>
-              ) : (
-                <span className="flex items-center gap-3">
-                  Sign in
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </span>
-              )}
-            </Button>
-          </form>
-
-          {/* Demo credentials — refined */}
-          <div className="mt-12 border-t border-[var(--hairline)] pt-6">
-            <div className="flex items-baseline justify-between">
-              <div className="font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--ink)]/55">
-                Demonstration · No production data
-              </div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--ink)]/40">
-                01 / 02
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <DemoCred
-                role="Admin"
-                email="admin@casanext.dev"
-                password="admin123"
-                onUse={() => {
-                  setEmail('admin@casanext.dev')
-                  setPassword('admin123')
-                }}
-              />
-              <DemoCred
-                role="Agent"
-                email="agent@casanext.dev"
-                password="agent123"
-                onUse={() => {
-                  setEmail('agent@casanext.dev')
-                  setPassword('agent123')
-                }}
-              />
-            </div>
+            <p className="mt-8 text-center text-xs text-[var(--ink)]/45">
+              By signing in you accept our{' '}
+              <a href="#" className="underline decoration-[var(--ink)]/30 underline-offset-2 hover:decoration-[var(--clay)]">
+                terms
+              </a>{' '}
+              and{' '}
+              <a href="#" className="underline decoration-[var(--ink)]/30 underline-offset-2 hover:decoration-[var(--clay)]">
+                privacy notice
+              </a>
+              .
+            </p>
           </div>
-
-          <p className="mt-10 max-w-sm text-xs leading-relaxed text-[var(--ink)]/45">
-            By signing in you accept our{' '}
-            <a href="#" className="underline decoration-[var(--ink)]/30 underline-offset-2 hover:decoration-[var(--clay)]">
-              terms of service
-            </a>{' '}
-            and{' '}
-            <a href="#" className="underline decoration-[var(--ink)]/30 underline-offset-2 hover:decoration-[var(--clay)]">
-              privacy notice
-            </a>
-            .
-          </p>
         </section>
-      </main>
-
-      {/* Bottom rule + colophon */}
-      <div className="mx-auto max-w-[1400px] px-8 sm:px-12">
-        <div className="h-px w-full bg-[var(--hairline)]" />
       </div>
-      <footer className="mx-auto flex max-w-[1400px] items-center justify-between px-8 py-6 font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--ink)]/50 sm:px-12">
-        <div>Casanext Atelier · CH</div>
-        <div className="hidden sm:block">A revamp of CASAONE · Casasoft</div>
-        <div>v0.1.0</div>
-      </footer>
     </div>
   )
 }
 
-function Field({
-  label,
-  trailing,
-  children,
-}: {
-  label: string
-  trailing?: React.ReactNode
-  children: React.ReactNode
-}) {
+function Wordmark() {
   return (
-    <div className="space-y-2">
-      <div className="flex items-baseline justify-between">
-        <label className="font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--ink)]/60">
-          {label}
-        </label>
-        {trailing}
+    <div className="flex items-center gap-3">
+      <LogoMark />
+      <div className="flex flex-col leading-none">
+        <span className="text-xl font-semibold tracking-[-0.02em]">Casanext</span>
+        <span className="mt-1 text-[11px] text-[var(--ink)]/55">Real estate CRM · Switzerland</span>
       </div>
-      <div className="field-underline border-b border-[var(--ink)]/20">{children}</div>
     </div>
   )
 }
 
-function DemoCred({
+function LogoMark() {
+  return (
+    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--ink)] text-[var(--paper)]">
+      <Home className="h-4 w-4" strokeWidth={2} />
+    </div>
+  )
+}
+
+function FeatureGrid() {
+  const items = [
+    { label: 'Listings & portals', body: 'Manage every object, sync to 12+ Swiss portals.' },
+    { label: 'Contacts & matching', body: 'Search profiles auto-match buyers to listings.' },
+    { label: 'Viewings & calendar', body: 'Two-way sync with Google or Microsoft 365.' },
+    { label: 'Mandate reports', body: 'Owners log in and see live activity reports.' },
+  ]
+  return (
+    <div className="grid grid-cols-2 gap-x-8 gap-y-6">
+      {items.map((i) => (
+        <div key={i.label}>
+          <div className="text-sm font-medium">{i.label}</div>
+          <div className="mt-1 text-xs leading-relaxed text-[var(--ink)]/60">{i.body}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function DemoButton({
   role,
   email,
   password,
@@ -302,18 +244,16 @@ function DemoCred({
     <button
       type="button"
       onClick={onUse}
-      className="group flex flex-col gap-1 border border-[var(--hairline)] bg-transparent px-3 py-2.5 text-left transition-colors hover:border-[var(--clay)] hover:bg-[oklch(0.55_0.13_40/0.04)]"
+      className="group flex flex-col gap-0.5 rounded-md border border-[var(--hairline)] bg-background px-3 py-2 text-left transition-colors hover:border-[var(--clay)] hover:bg-[oklch(0.55_0.13_40/0.04)]"
     >
       <div className="flex items-center justify-between">
-        <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--ink)]/55">
-          {role}
-        </span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--clay)] opacity-0 transition-opacity group-hover:opacity-100">
+        <span className="text-[11px] font-medium text-[var(--ink)]/75">{role}</span>
+        <span className="text-[10px] text-[var(--clay)] opacity-0 transition-opacity group-hover:opacity-100">
           Use →
         </span>
       </div>
       <span className="font-mono text-[11px] text-[var(--ink)]">{email}</span>
-      <span className="font-mono text-[11px] text-[var(--ink)]/55">{password}</span>
+      <span className="font-mono text-[10px] text-[var(--ink)]/50">{password}</span>
     </button>
   )
 }

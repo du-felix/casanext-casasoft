@@ -67,14 +67,11 @@ export function QuickCreate() {
     <Sheet open={kind !== null} onOpenChange={(o) => (o ? null : close())}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader className="border-b">
-          <div className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+          <div className="text-xs font-medium text-muted-foreground">
             Create
           </div>
-          <SheetTitle
-            className="text-3xl"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            New <span className="italic">{kind ?? 'record'}</span>
+          <SheetTitle className="text-2xl font-semibold tracking-tight">
+            New {kind ?? 'record'}
           </SheetTitle>
           <SheetDescription>
             {KINDS.find((k) => k.id === kind)?.desc ?? 'Choose what to create'}
@@ -345,7 +342,7 @@ function AddressAutocomplete({
             </div>
           )}
         </div>
-        <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+        <p className="text-xs font-medium text-muted-foreground">
           via OpenStreetMap
         </p>
       </div>
@@ -831,7 +828,7 @@ function MessageForm({ onDone }: { onDone: () => void }) {
                 `Hello,\n\nThank you for your interest in our listing. I'd be happy to arrange a viewing — would Thursday at 14:00 or Friday at 10:30 work for you?\n\nWarm regards,\nSophie`,
               )
             }
-            className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--clay)] hover:text-[var(--clay-hover)]"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--clay)] hover:text-[var(--clay-hover)]"
           >
             <Sparkles className="h-3 w-3" /> Smart-reply
           </button>

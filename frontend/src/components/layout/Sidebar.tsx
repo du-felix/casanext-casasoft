@@ -18,6 +18,8 @@ import {
   Mailbox,
   Wand2,
   FileSignature,
+  Home,
+  Plug,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSidebarCollapsed } from '@/lib/sidebar-state'
@@ -30,21 +32,21 @@ export const NAV_SECTIONS = [
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/inbox', label: 'Inbox', icon: Mailbox },
-      { to: '/ai', label: 'AI Atelier', icon: Sparkles },
+      { to: '/ai', label: 'AI tools', icon: Sparkles },
     ],
   },
   {
-    label: 'Inventory',
+    label: 'Listings',
     items: [
       { to: '/properties', label: 'Properties', icon: Building2 },
-      { to: '/smart-listing', label: 'Smart Pages', icon: Wand2 },
+      { to: '/smart-listing', label: 'Smart pages', icon: Wand2 },
       { to: '/publication', label: 'Portals', icon: Globe },
     ],
   },
   {
-    label: 'Relations',
+    label: 'Contacts',
     items: [
-      { to: '/contacts', label: 'Contacts', icon: Users },
+      { to: '/contacts', label: 'People', icon: Users },
       { to: '/leads', label: 'Pipeline', icon: Target },
       { to: '/matching', label: 'Matching', icon: Search },
     ],
@@ -60,8 +62,9 @@ export const NAV_SECTIONS = [
     ],
   },
   {
-    label: 'Atelier',
+    label: 'Admin',
     items: [
+      { to: '/integrations', label: 'Integrations', icon: Plug },
       { to: '/reports', label: 'Reports', icon: BarChart3 },
       { to: '/settings', label: 'Settings', icon: SettingsIcon },
     ],
@@ -88,46 +91,32 @@ export function Sidebar({
           forceExpanded && 'flex w-64 md:flex',
         )}
       >
-        {/* Mast */}
         <div
           className={cn(
             'flex h-16 items-center border-b border-[var(--hairline)]',
-            isCollapsed ? 'justify-center px-2' : 'px-6',
+            isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-5',
           )}
         >
-          {isCollapsed ? (
-            <span
-              style={{ fontFamily: 'var(--font-display)' }}
-              className="text-2xl italic leading-none text-[var(--ink)]"
-            >
-              C.
-            </span>
-          ) : (
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--ink)] text-[var(--paper)]">
+            <Home className="h-4 w-4" />
+          </div>
+          {!isCollapsed && (
             <div className="flex flex-col leading-none">
-              <span
-                style={{ fontFamily: 'var(--font-display)' }}
-                className="text-2xl italic text-[var(--ink)]"
-              >
-                Casanext.
-              </span>
-              <span className="mt-1 font-mono text-[9px] uppercase tracking-[0.22em] text-[var(--ink)]/55">
-                CRM · Atelier
-              </span>
+              <span className="text-base font-semibold tracking-[-0.02em]">Casanext</span>
+              <span className="mt-1 text-[10px] text-[var(--ink)]/55">Alpine Immobilien AG</span>
             </div>
           )}
         </div>
 
-        <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {NAV_SECTIONS.map((section) => (
             <div key={section.label}>
               {!isCollapsed && (
-                <div className="mb-1.5 px-2 font-mono text-[9px] uppercase tracking-[0.22em] text-[var(--ink)]/45">
+                <div className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink)]/45">
                   {section.label}
                 </div>
               )}
-              {isCollapsed && (
-                <div className="mx-3 mb-1.5 h-px bg-[var(--hairline)]" />
-              )}
+              {isCollapsed && <div className="mx-3 mb-1 h-px bg-[var(--hairline)]" />}
               <div className="space-y-0.5">
                 {section.items.map((item) => {
                   const active =
@@ -141,7 +130,7 @@ export function Sidebar({
                       onClick={onNavigate}
                       className={cn(
                         'relative flex items-center rounded-md text-sm transition-colors',
-                        isCollapsed ? 'justify-center px-2 py-2' : 'gap-3 px-2 py-1.5',
+                        isCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2 py-1.5',
                         active
                           ? 'bg-[oklch(0.55_0.13_40/0.08)] font-medium text-[var(--clay)]'
                           : 'text-[var(--ink)]/75 hover:bg-[var(--ink)]/[0.04] hover:text-[var(--ink)]',
@@ -176,7 +165,7 @@ export function Sidebar({
               size="sm"
               onClick={() => setCollapsed((c) => !c)}
               className={cn(
-                'w-full text-[var(--ink)]/70 hover:bg-[var(--ink)]/[0.04] hover:text-[var(--ink)]',
+                'w-full text-sm text-[var(--ink)]/70 hover:bg-[var(--ink)]/[0.04] hover:text-[var(--ink)]',
                 isCollapsed ? 'justify-center px-0' : 'justify-start',
               )}
             >
@@ -185,16 +174,10 @@ export function Sidebar({
               ) : (
                 <>
                   <PanelLeftClose className="mr-2 h-4 w-4" />
-                  <span className="font-mono text-[10px] uppercase tracking-[0.22em]">Collapse</span>
+                  Collapse
                 </>
               )}
             </Button>
-          )}
-          {!isCollapsed && (
-            <div className="mt-3 px-2 font-mono text-[9px] uppercase leading-relaxed tracking-[0.22em] text-[var(--ink)]/40">
-              <div>Alpine Immobilien AG</div>
-              <div>Zürich · Genève · Lugano</div>
-            </div>
           )}
         </div>
       </aside>

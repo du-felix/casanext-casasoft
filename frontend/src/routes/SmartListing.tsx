@@ -98,7 +98,7 @@ export function SmartListing() {
         <CardContent className="p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              <div className="text-xs font-medium text-muted-foreground">
                 Previewing as
               </div>
               <div className="mt-1 flex items-center gap-2">
@@ -151,11 +151,8 @@ export function SmartListing() {
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
             <div className="absolute bottom-6 left-8 right-8 text-white">
-              <div className="font-mono text-[10px] uppercase tracking-[0.3em] opacity-90">AI-2026014 · Zürich</div>
-              <h1
-                className="mt-2 max-w-3xl text-balance text-4xl"
-                style={{ fontFamily: 'var(--font-display)', fontWeight: 400 }}
-              >
+              <div className="font-mono text-[11px] opacity-80">AI-2026014 · Zürich</div>
+              <h1 className="mt-2 max-w-3xl text-balance text-4xl font-semibold tracking-tight">
                 {content.hero}
               </h1>
             </div>
@@ -170,12 +167,7 @@ export function SmartListing() {
                   <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[oklch(0.55_0.13_40/0.1)] text-[var(--clay)]">
                     <Icon className="h-4 w-4" />
                   </div>
-                  <h3
-                    className="text-xl"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  >
-                    {s.title}
-                  </h3>
+                  <h3 className="text-lg font-semibold tracking-tight">{s.title}</h3>
                   <p className="text-sm leading-relaxed text-[var(--ink)]/75">{s.body}</p>
                 </div>
               )
@@ -186,17 +178,12 @@ export function SmartListing() {
           <div className="border-t bg-[oklch(0.55_0.13_40/0.04)] px-8 py-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--clay)]">Next step</div>
-                <div
-                  className="mt-1 text-2xl"
-                  style={{ fontFamily: 'var(--font-display)' }}
-                >
-                  {content.cta}
-                </div>
+                <div className="text-xs font-medium text-[var(--clay)]">Next step</div>
+                <div className="mt-1 text-xl font-semibold tracking-tight">{content.cta}</div>
               </div>
               <Button
                 onClick={() => toast.success('Mock CTA — would open the booking page')}
-                className="h-11 rounded-none bg-[var(--ink)] px-6 text-[12px] uppercase tracking-[0.18em] text-[var(--paper)] hover:bg-[var(--clay)]"
+                className="h-11 bg-[var(--ink)] px-6 text-[var(--paper)] hover:bg-[var(--clay)]"
               >
                 Book viewing
                 <ArrowRight className="ml-2 h-4 w-4" />
@@ -210,21 +197,21 @@ export function SmartListing() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardContent className="p-5">
-            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Visitors (7d)</div>
+            <div className="text-xs font-medium text-muted-foreground">Visitors (7d)</div>
             <div className="mt-2 text-2xl font-semibold tabular-nums">2,418</div>
             <div className="mt-1 text-xs text-emerald-600">+38 % vs. static page</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-5">
-            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Avg. time on page</div>
+            <div className="text-xs font-medium text-muted-foreground">Avg. time on page</div>
             <div className="mt-2 text-2xl font-semibold tabular-nums">3 m 04 s</div>
             <div className="mt-1 text-xs text-emerald-600">+1 m 12 s vs. static</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-5">
-            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Inquiry rate</div>
+            <div className="text-xs font-medium text-muted-foreground">Inquiry rate</div>
             <div className="mt-2 text-2xl font-semibold tabular-nums">5.8 %</div>
             <div className="mt-1 text-xs text-emerald-600">+2.3 pts vs. static</div>
           </CardContent>
