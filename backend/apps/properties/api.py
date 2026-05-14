@@ -204,6 +204,63 @@ def delete_property(request: HttpRequest, property_id: int):
     return {"detail": "deleted"}
 
 
+class BulkIds(Schema):
+    ids: list[int]
+
+
+class BulkStatus(BulkIds):
+    status: str
+
+
+class BulkTag(BulkIds):
+    tag: str
+
+
+@router.post("/bulk/delete")
+def bulk_delete_properties(request: HttpRequest, payload: BulkIds):
+    qs = Property.objects.filter(pk__in=payload.ids)
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+    count = qs.count()
+    qs.delete()
+    return {"detail": f"Deleted {count} properties.", "count": count}
+
+
+@router.post("/bulk/status")
+def bulk_status_properties(request: HttpRequest, payload: BulkStatus):
+    qs = Property.objects.filter(pk__in=payload.ids)
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+    count = qs.update(status=payload.status)
+    return {"detail": f"Updated {count} properties to {payload.status}.", "count": count}
+
+
+@router.post("/{property_id}/duplicate", response=PropertyDetailOut)
+def duplicate_property(request: HttpRequest, property_id: int):
+    p = get_object_or_404(Property, pk=property_id)
+    media = list(p.media.all())
+    p.pk = None
+    p.reference = f"{p.reference}-COPY"
+    p.title = f"{p.title} (Copy)"
+    p.status = "draft"
+    p.is_published = False
+    p.published_at = None
+    p.save()
+    # Clone media
+    from .models import PropertyMedia
+
+    for m in media:
+        PropertyMedia.objects.create(
+            property=p,
+            kind=m.kind,
+            url=m.url,
+            title=m.title,
+            sort_order=m.sort_order,
+            is_primary=m.is_primary,
+        )
+    return _property_detail_dict(p)
+
+
 def _property_list_dict(p: Property) -> dict:
     primary_media = next((m for m in p.media.all() if m.is_primary), None) or (
         p.media.all()[0] if p.media.all() else None

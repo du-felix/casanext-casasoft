@@ -5,6 +5,8 @@ from ninja.security import django_auth
 
 from apps.accounts.api import router as auth_router
 from apps.agencies.api import router as agencies_router
+from apps.agencies.dashboard import router as dashboard_router
+from apps.agencies.exports import router as exports_router
 from apps.communications.api import router as communications_router
 from apps.contacts.api import router as contacts_router
 from apps.documents.api import router as documents_router
@@ -31,3 +33,5 @@ api.add_router("/viewings", viewings_router, auth=django_auth)
 api.add_router("/communications", communications_router, auth=django_auth)
 api.add_router("/documents", documents_router, auth=django_auth)
 api.add_router("/tasks", tasks_router, auth=django_auth)
+api.add_router("/dashboard", dashboard_router, auth=django_auth)
+api.add_router("/exports", exports_router, auth=django_auth)

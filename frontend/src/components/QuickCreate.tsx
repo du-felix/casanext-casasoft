@@ -1,7 +1,17 @@
 import { useState } from 'react'
 import { create } from 'zustand'
 import { toast } from 'sonner'
-import { Building2, Users, Target, CalendarDays, ListTodo, Send, Sparkles, X } from 'lucide-react'
+import { Building2, Users, Target, CalendarDays, ListTodo, Send, Sparkles, X, MapPin } from 'lucide-react'
+import {
+  useCreateProperty,
+  useCreateContact,
+  useCreateLead,
+  useCreateViewing,
+  useCreateTask,
+} from '@/lib/mutations'
+import { api } from '@/lib/api'
+import type { ContactListItem, PropertyListItem } from '@/lib/types'
+import { useQuery } from '@tanstack/react-query'
 import {
   Sheet,
   SheetContent,
@@ -108,39 +118,88 @@ function KindPicker() {
   )
 }
 
-function FormActions({ onCancel, label = 'Create' }: { onCancel: () => void; label?: string }) {
+function FormActions({
+  onCancel,
+  label = 'Create',
+  loading = false,
+}: {
+  onCancel: () => void
+  label?: string
+  loading?: boolean
+}) {
   return (
     <div className="flex justify-end gap-2 border-t pt-5">
-      <Button variant="ghost" type="button" onClick={onCancel}>
+      <Button variant="ghost" type="button" onClick={onCancel} disabled={loading}>
         Cancel
       </Button>
-      <Button type="submit" className="bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]">
-        {label}
+      <Button
+        type="submit"
+        disabled={loading}
+        className="bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--clay)]"
+      >
+        {loading ? 'Saving…' : label}
       </Button>
     </div>
   )
 }
 
 function PropertyForm({ onDone }: { onDone: () => void }) {
+  const mutate = useCreateProperty()
+  const [form, setForm] = useState({
+    title: '',
+    property_type: 'apartment',
+    offer_type: 'sale',
+    status: 'draft',
+    street: '',
+    zip_code: '',
+    city: '',
+    region: '',
+    rooms: '',
+    living_surface: '',
+    price: '',
+    description: '',
+  })
+
+  function set<K extends keyof typeof form>(k: K, v: any) {
+    setForm((s) => ({ ...s, [k]: v }))
+  }
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        toast.success('Property draft created', {
-          description: 'You can now fill in details and publish.',
-        })
-        onDone()
+        const payload: any = {
+          title: form.title,
+          property_type: form.property_type,
+          offer_type: form.offer_type,
+          status: form.status,
+          street: form.street,
+          zip_code: form.zip_code,
+          city: form.city,
+          region: form.region,
+          description: form.description,
+        }
+        if (form.rooms) payload.rooms = Number(form.rooms)
+        if (form.living_surface) payload.living_surface = Number(form.living_surface)
+        if (form.price) payload.price = Number(form.price)
+        mutate.mutate(payload, { onSuccess: () => onDone() })
       }}
       className="space-y-5"
     >
       <div className="space-y-2">
         <Label htmlFor="ptitle">Title</Label>
-        <Input id="ptitle" placeholder="e.g. Sunny 4.5-room apartment with balcony" required />
+        <Input
+          id="ptitle"
+          placeholder="e.g. Sunny 4.5-room apartment with balcony"
+          required
+          value={form.title}
+          onChange={(e) => set('title', e.target.value)}
+        />
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Type</Label>
-          <Select defaultValue="apartment">
+          <Select value={form.property_type} onValueChange={(v) => set('property_type', v)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="apartment">Apartment</SelectItem>
@@ -157,7 +216,7 @@ function PropertyForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="space-y-2">
           <Label>Offer</Label>
-          <Select defaultValue="sale">
+          <Select value={form.offer_type} onValueChange={(v) => set('offer_type', v)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="sale">For sale</SelectItem>
@@ -166,37 +225,32 @@ function PropertyForm({ onDone }: { onDone: () => void }) {
           </Select>
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-2 space-y-2">
-          <Label>Street</Label>
-          <Input placeholder="Bahnhofstrasse 21" />
-        </div>
-        <div className="space-y-2">
-          <Label>ZIP</Label>
-          <Input placeholder="8001" />
-        </div>
-        <div className="col-span-2 space-y-2">
-          <Label>City</Label>
-          <Input placeholder="Zürich" required />
-        </div>
-        <div className="space-y-2">
-          <Label>Region</Label>
-          <Input placeholder="Zürich" />
-        </div>
-      </div>
+      <AddressAutocomplete
+        value={form}
+        onPick={(addr) => setForm((s) => ({ ...s, ...addr }))}
+      />
       <div className="grid grid-cols-3 gap-4">
         <div className="space-y-2">
           <Label>Rooms</Label>
-          <Input type="number" step="0.5" placeholder="4.5" />
+          <Input type="number" step="0.5" placeholder="4.5" value={form.rooms} onChange={(e) => set('rooms', e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>Surface (m²)</Label>
-          <Input type="number" placeholder="120" />
+          <Input type="number" placeholder="120" value={form.living_surface} onChange={(e) => set('living_surface', e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>Price (CHF)</Label>
-          <Input type="number" placeholder="1,250,000" />
+          <Input type="number" placeholder="1250000" value={form.price} onChange={(e) => set('price', e.target.value)} />
         </div>
+      </div>
+      <div className="space-y-2">
+        <Label>Description</Label>
+        <Textarea
+          rows={3}
+          value={form.description}
+          onChange={(e) => set('description', e.target.value)}
+          placeholder="Short marketing description…"
+        />
       </div>
       <div className="rounded-md border bg-[oklch(0.55_0.13_40/0.05)] p-3">
         <div className="flex items-center gap-2 text-sm">
@@ -204,28 +258,140 @@ function PropertyForm({ onDone }: { onDone: () => void }) {
           <span className="font-medium">AI shortcut</span>
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          Drop a PDF brochure here and AI will auto-populate fields. Coming soon.
+          Drop a PDF brochure in <a href="/ai" className="underline">AI Atelier → PDF Capture</a> to auto-populate listings.
         </p>
       </div>
-      <FormActions onCancel={onDone} label="Create draft" />
+      <FormActions onCancel={onDone} label="Create draft" loading={mutate.isPending} />
     </form>
   )
 }
 
+interface AddressHit {
+  display_name: string
+  address?: {
+    road?: string
+    house_number?: string
+    postcode?: string
+    city?: string
+    town?: string
+    village?: string
+    state?: string
+    country_code?: string
+  }
+}
+
+function AddressAutocomplete({
+  value,
+  onPick,
+}: {
+  value: { street: string; zip_code: string; city: string; region: string }
+  onPick: (addr: { street: string; zip_code: string; city: string; region: string }) => void
+}) {
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(false)
+
+  const hits = useQuery({
+    queryKey: ['osm', q],
+    enabled: q.length >= 3,
+    queryFn: async () => {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=ch,de,at,fr,it&limit=6&q=${encodeURIComponent(q)}`,
+      )
+      return (await res.json()) as AddressHit[]
+    },
+    staleTime: 60_000,
+  })
+
+  return (
+    <div className="grid grid-cols-3 gap-4">
+      <div className="col-span-3 space-y-2">
+        <Label className="flex items-center gap-1.5">
+          <MapPin className="h-3 w-3" /> Address autocomplete
+        </Label>
+        <div className="relative">
+          <Input
+            placeholder="Start typing an address…"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setOpen(true)
+            }}
+            onFocus={() => setOpen(true)}
+          />
+          {open && hits.data && hits.data.length > 0 && (
+            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border bg-popover shadow-md">
+              {hits.data.map((h, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className="block w-full px-3 py-2 text-left text-sm hover:bg-accent"
+                  onClick={() => {
+                    const a = h.address || {}
+                    const street = [a.road, a.house_number].filter(Boolean).join(' ')
+                    const city = a.city || a.town || a.village || ''
+                    onPick({
+                      street,
+                      zip_code: a.postcode || '',
+                      city,
+                      region: a.state || '',
+                    })
+                    setQ(h.display_name)
+                    setOpen(false)
+                  }}
+                >
+                  {h.display_name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+          via OpenStreetMap
+        </p>
+      </div>
+      <div className="col-span-2 space-y-2">
+        <Label>Street</Label>
+        <Input value={value.street} onChange={(e) => onPick({ ...value, street: e.target.value })} />
+      </div>
+      <div className="space-y-2">
+        <Label>ZIP</Label>
+        <Input value={value.zip_code} onChange={(e) => onPick({ ...value, zip_code: e.target.value })} />
+      </div>
+      <div className="col-span-2 space-y-2">
+        <Label>City</Label>
+        <Input required value={value.city} onChange={(e) => onPick({ ...value, city: e.target.value })} />
+      </div>
+      <div className="space-y-2">
+        <Label>Region</Label>
+        <Input value={value.region} onChange={(e) => onPick({ ...value, region: e.target.value })} />
+      </div>
+    </div>
+  )
+}
+
 function ContactForm({ onDone }: { onDone: () => void }) {
+  const mutate = useCreateContact()
+  const [form, setForm] = useState({
+    kind: 'buyer',
+    language: 'de',
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone: '',
+    notes: '',
+  })
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        toast.success('Contact created')
-        onDone()
+        mutate.mutate(form, { onSuccess: () => onDone() })
       }}
       className="space-y-5"
     >
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Kind</Label>
-          <Select defaultValue="buyer">
+          <Select value={form.kind} onValueChange={(v) => setForm((s) => ({ ...s, kind: v }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="buyer">Buyer</SelectItem>
@@ -239,7 +405,7 @@ function ContactForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="space-y-2">
           <Label>Language</Label>
-          <Select defaultValue="de">
+          <Select value={form.language} onValueChange={(v) => setForm((s) => ({ ...s, language: v }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="de">Deutsch</SelectItem>
@@ -253,50 +419,130 @@ function ContactForm({ onDone }: { onDone: () => void }) {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>First name</Label>
-          <Input placeholder="Sophia" />
+          <Input value={form.first_name} onChange={(e) => setForm((s) => ({ ...s, first_name: e.target.value }))} placeholder="Sophia" />
         </div>
         <div className="space-y-2">
           <Label>Last name</Label>
-          <Input placeholder="Brunner" />
+          <Input value={form.last_name} onChange={(e) => setForm((s) => ({ ...s, last_name: e.target.value }))} placeholder="Brunner" />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Email</Label>
-          <Input type="email" placeholder="sophia@example.ch" />
+          <Input type="email" value={form.email} onChange={(e) => setForm((s) => ({ ...s, email: e.target.value }))} placeholder="sophia@example.ch" />
         </div>
         <div className="space-y-2">
           <Label>Phone</Label>
-          <Input placeholder="+41 79 …" />
+          <Input value={form.phone} onChange={(e) => setForm((s) => ({ ...s, phone: e.target.value }))} placeholder="+41 79 …" />
         </div>
       </div>
       <div className="space-y-2">
         <Label>Notes</Label>
-        <Textarea rows={3} placeholder="How did they hear about us? What are they looking for?" />
+        <Textarea
+          rows={3}
+          value={form.notes}
+          onChange={(e) => setForm((s) => ({ ...s, notes: e.target.value }))}
+          placeholder="How did they hear about us? What are they looking for?"
+        />
       </div>
-      <FormActions onCancel={onDone} />
+      <FormActions onCancel={onDone} loading={mutate.isPending} />
     </form>
   )
 }
 
 function LeadForm({ onDone }: { onDone: () => void }) {
+  const mutate = useCreateLead()
+  const [form, setForm] = useState({
+    title: '',
+    contact_id: 0,
+    property_id: null as number | null,
+    stage: 'new',
+    source: 'website',
+    estimated_value: '',
+    expected_close_date: '',
+    notes: '',
+  })
+
+  const contacts = useQuery({
+    queryKey: ['palette', 'contacts'],
+    queryFn: async () => {
+      const res = await api.get<{ items: ContactListItem[] }>('/contacts/', { params: { limit: 30 } })
+      return res.data.items
+    },
+  })
+  const properties = useQuery({
+    queryKey: ['palette', 'properties'],
+    queryFn: async () => {
+      const res = await api.get<{ items: PropertyListItem[] }>('/properties/', { params: { limit: 30 } })
+      return res.data.items
+    },
+  })
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        toast.success('Lead added to pipeline')
-        onDone()
+        if (!form.contact_id) {
+          toast.error('Pick a contact first.')
+          return
+        }
+        const payload: any = {
+          title: form.title || `Lead for contact #${form.contact_id}`,
+          contact_id: form.contact_id,
+          stage: form.stage,
+          source: form.source,
+          notes: form.notes,
+        }
+        if (form.property_id) payload.property_id = form.property_id
+        if (form.estimated_value) payload.estimated_value = Number(form.estimated_value)
+        if (form.expected_close_date) payload.expected_close_date = form.expected_close_date
+        mutate.mutate(payload, { onSuccess: () => onDone() })
       }}
       className="space-y-5"
     >
       <div className="space-y-2">
         <Label>Title</Label>
-        <Input placeholder="e.g. Brunner family → AI-2026014" required />
+        <Input
+          placeholder="e.g. Brunner family → AI-2026014"
+          required
+          value={form.title}
+          onChange={(e) => setForm((s) => ({ ...s, title: e.target.value }))}
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label>Contact</Label>
+          <Select
+            value={form.contact_id ? String(form.contact_id) : ''}
+            onValueChange={(v) => setForm((s) => ({ ...s, contact_id: Number(v) }))}
+          >
+            <SelectTrigger><SelectValue placeholder="Pick contact" /></SelectTrigger>
+            <SelectContent>
+              {contacts.data?.map((c) => (
+                <SelectItem key={c.id} value={String(c.id)}>{c.display_name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label>Property (optional)</Label>
+          <Select
+            value={form.property_id ? String(form.property_id) : ''}
+            onValueChange={(v) => setForm((s) => ({ ...s, property_id: v ? Number(v) : null }))}
+          >
+            <SelectTrigger><SelectValue placeholder="Pick property" /></SelectTrigger>
+            <SelectContent>
+              {properties.data?.map((p) => (
+                <SelectItem key={p.id} value={String(p.id)}>{p.reference} · {p.title}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Stage</Label>
-          <Select defaultValue="new">
+          <Select value={form.stage} onValueChange={(v) => setForm((s) => ({ ...s, stage: v }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="new">New</SelectItem>
@@ -309,7 +555,7 @@ function LeadForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="space-y-2">
           <Label>Source</Label>
-          <Select defaultValue="website">
+          <Select value={form.source} onValueChange={(v) => setForm((s) => ({ ...s, source: v }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="website">Website</SelectItem>
@@ -325,60 +571,116 @@ function LeadForm({ onDone }: { onDone: () => void }) {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Estimated value (CHF)</Label>
-          <Input type="number" placeholder="1,250,000" />
+          <Input type="number" placeholder="1250000" value={form.estimated_value} onChange={(e) => setForm((s) => ({ ...s, estimated_value: e.target.value }))} />
         </div>
         <div className="space-y-2">
           <Label>Expected close</Label>
-          <Input type="date" />
+          <Input type="date" value={form.expected_close_date} onChange={(e) => setForm((s) => ({ ...s, expected_close_date: e.target.value }))} />
         </div>
       </div>
       <div className="space-y-2">
         <Label>Notes</Label>
-        <Textarea rows={3} />
+        <Textarea rows={3} value={form.notes} onChange={(e) => setForm((s) => ({ ...s, notes: e.target.value }))} />
       </div>
-      <FormActions onCancel={onDone} />
+      <FormActions onCancel={onDone} loading={mutate.isPending} />
     </form>
   )
 }
 
 function ViewingForm({ onDone }: { onDone: () => void }) {
+  const mutate = useCreateViewing()
+  const [form, setForm] = useState({
+    property_id: 0,
+    contact_id: null as number | null,
+    date: '',
+    time: '14:00',
+    duration_minutes: 45,
+    is_group_viewing: false,
+    internal_notes: '',
+  })
+
+  const contacts = useQuery({
+    queryKey: ['palette', 'contacts'],
+    queryFn: async () => {
+      const res = await api.get<{ items: ContactListItem[] }>('/contacts/', { params: { limit: 30 } })
+      return res.data.items
+    },
+  })
+  const properties = useQuery({
+    queryKey: ['palette', 'properties'],
+    queryFn: async () => {
+      const res = await api.get<{ items: PropertyListItem[] }>('/properties/', { params: { limit: 30 } })
+      return res.data.items
+    },
+  })
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        toast.success('Viewing scheduled', { description: 'Calendar invite sent to all attendees.' })
-        onDone()
+        if (!form.property_id) {
+          toast.error('Pick a property.')
+          return
+        }
+        if (!form.date) {
+          toast.error('Date is required.')
+          return
+        }
+        const scheduled_at = `${form.date}T${form.time || '14:00'}:00`
+        const payload: any = {
+          property_id: form.property_id,
+          scheduled_at,
+          duration_minutes: form.duration_minutes,
+          is_group_viewing: form.is_group_viewing,
+          internal_notes: form.internal_notes,
+        }
+        if (form.contact_id) payload.contact_id = form.contact_id
+        mutate.mutate(payload, { onSuccess: () => onDone() })
       }}
       className="space-y-5"
     >
       <div className="space-y-2">
         <Label>Property</Label>
-        <Input placeholder="Search property by reference or title…" required />
+        <Select
+          value={form.property_id ? String(form.property_id) : ''}
+          onValueChange={(v) => setForm((s) => ({ ...s, property_id: Number(v) }))}
+        >
+          <SelectTrigger><SelectValue placeholder="Pick property" /></SelectTrigger>
+          <SelectContent>
+            {properties.data?.map((p) => (
+              <SelectItem key={p.id} value={String(p.id)}>{p.reference} · {p.title}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="space-y-2">
-        <Label>Attendees</Label>
-        <Input placeholder="Search contacts…" />
-        <div className="flex flex-wrap gap-1">
-          <Badge variant="outline" className="gap-1">
-            Familie Brunner
-            <X className="h-3 w-3 cursor-pointer" />
-          </Badge>
-        </div>
+        <Label>Attendee</Label>
+        <Select
+          value={form.contact_id ? String(form.contact_id) : ''}
+          onValueChange={(v) => setForm((s) => ({ ...s, contact_id: v ? Number(v) : null }))}
+        >
+          <SelectTrigger><SelectValue placeholder="Pick contact" /></SelectTrigger>
+          <SelectContent>
+            {contacts.data?.map((c) => (
+              <SelectItem key={c.id} value={String(c.id)}>{c.display_name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Date</Label>
-          <Input type="date" required />
+          <Input type="date" required value={form.date} onChange={(e) => setForm((s) => ({ ...s, date: e.target.value }))} />
         </div>
         <div className="space-y-2">
           <Label>Time</Label>
-          <Input type="time" required />
+          <Input type="time" required value={form.time} onChange={(e) => setForm((s) => ({ ...s, time: e.target.value }))} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Duration (min)</Label>
-          <Select defaultValue="45">
+          <Select value={String(form.duration_minutes)} onValueChange={(v) => setForm((s) => ({ ...s, duration_minutes: Number(v) }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="30">30 minutes</SelectItem>
@@ -390,7 +692,10 @@ function ViewingForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="space-y-2">
           <Label>Type</Label>
-          <Select defaultValue="single">
+          <Select
+            value={form.is_group_viewing ? 'group' : 'single'}
+            onValueChange={(v) => setForm((s) => ({ ...s, is_group_viewing: v === 'group' }))}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="single">Private viewing</SelectItem>
@@ -401,31 +706,53 @@ function ViewingForm({ onDone }: { onDone: () => void }) {
       </div>
       <div className="space-y-2">
         <Label>Internal notes</Label>
-        <Textarea rows={3} placeholder="Notes for the showing agent…" />
+        <Textarea
+          rows={3}
+          value={form.internal_notes}
+          onChange={(e) => setForm((s) => ({ ...s, internal_notes: e.target.value }))}
+          placeholder="Notes for the showing agent…"
+        />
       </div>
-      <FormActions onCancel={onDone} label="Schedule" />
+      <FormActions onCancel={onDone} label="Schedule" loading={mutate.isPending} />
     </form>
   )
 }
 
 function TaskForm({ onDone }: { onDone: () => void }) {
+  const mutate = useCreateTask()
+  const [form, setForm] = useState({
+    title: '',
+    priority: 'normal',
+    due_at: '',
+    description: '',
+  })
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        toast.success('Task created')
-        onDone()
+        const payload: any = {
+          title: form.title,
+          priority: form.priority,
+          description: form.description,
+        }
+        if (form.due_at) payload.due_at = form.due_at
+        mutate.mutate(payload, { onSuccess: () => onDone() })
       }}
       className="space-y-5"
     >
       <div className="space-y-2">
         <Label>Title</Label>
-        <Input placeholder="What needs doing?" required />
+        <Input
+          placeholder="What needs doing?"
+          required
+          value={form.title}
+          onChange={(e) => setForm((s) => ({ ...s, title: e.target.value }))}
+        />
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Priority</Label>
-          <Select defaultValue="normal">
+          <Select value={form.priority} onValueChange={(v) => setForm((s) => ({ ...s, priority: v }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="low">Low</SelectItem>
@@ -437,27 +764,14 @@ function TaskForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="space-y-2">
           <Label>Due</Label>
-          <Input type="datetime-local" />
+          <Input type="datetime-local" value={form.due_at} onChange={(e) => setForm((s) => ({ ...s, due_at: e.target.value }))} />
         </div>
       </div>
       <div className="space-y-2">
-        <Label>Assigned to</Label>
-        <Select defaultValue="me">
-          <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="me">Myself</SelectItem>
-            <SelectItem value="sophie">Sophie Müller</SelectItem>
-            <SelectItem value="liam">Liam Bernasconi</SelectItem>
-            <SelectItem value="noemi">Noémi Schmid</SelectItem>
-            <SelectItem value="luca">Luca Rossi</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
         <Label>Notes</Label>
-        <Textarea rows={3} />
+        <Textarea rows={3} value={form.description} onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))} />
       </div>
-      <FormActions onCancel={onDone} />
+      <FormActions onCancel={onDone} loading={mutate.isPending} />
     </form>
   )
 }

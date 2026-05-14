@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   User,
@@ -27,6 +29,9 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
+import { useUpdateProfile, useUpdateAgency } from '@/lib/mutations'
+import { api } from '@/lib/api'
+import type { Agency, User as UserT } from '@/lib/types'
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -89,7 +94,33 @@ export function Settings() {
 }
 
 function ProfileTab() {
-  const { user } = useAuth()
+  const { user, refresh } = useAuth()
+  const update = useUpdateProfile()
+  const [form, setForm] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone: '',
+    job_title: '',
+    locale: 'de',
+  })
+  useEffect(() => {
+    if (user) {
+      setForm({
+        first_name: user.first_name,
+        last_name: user.last_name,
+        email: user.email,
+        phone: user.phone,
+        job_title: user.job_title,
+        locale: user.locale || 'de',
+      })
+    }
+  }, [user])
+
+  function set<K extends keyof typeof form>(k: K, v: any) {
+    setForm((s) => ({ ...s, [k]: v }))
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -103,7 +134,7 @@ function ProfileTab() {
             <AvatarFallback className="text-lg">{initials(user?.display_name)}</AvatarFallback>
           </Avatar>
           <div className="space-y-1">
-            <Button variant="outline" size="sm">Upload photo</Button>
+            <Button variant="outline" size="sm" onClick={() => toast('Upload UI coming — drag a photo here')}>Upload photo</Button>
             <p className="text-xs text-muted-foreground">JPG or PNG, max 2MB</p>
           </div>
         </div>
@@ -111,27 +142,27 @@ function ProfileTab() {
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="first">First name</Label>
-            <Input id="first" defaultValue={user?.first_name} />
+            <Input id="first" value={form.first_name} onChange={(e) => set('first_name', e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="last">Last name</Label>
-            <Input id="last" defaultValue={user?.last_name} />
+            <Input id="last" value={form.last_name} onChange={(e) => set('last_name', e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" defaultValue={user?.email} />
+            <Input id="email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="phone">Phone</Label>
-            <Input id="phone" defaultValue={user?.phone} />
+            <Input id="phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="title">Job title</Label>
-            <Input id="title" defaultValue={user?.job_title} />
+            <Input id="title" value={form.job_title} onChange={(e) => set('job_title', e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="locale">Language</Label>
-            <Select defaultValue={user?.locale || 'de'}>
+            <Select value={form.locale} onValueChange={(v) => set('locale', v)}>
               <SelectTrigger id="locale"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="de">Deutsch</SelectItem>
@@ -142,13 +173,12 @@ function ProfileTab() {
             </Select>
           </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="bio">Bio</Label>
-          <Textarea id="bio" rows={4} placeholder="Short professional bio shown on exposés…" />
-        </div>
         <div className="flex justify-end">
-          <Button onClick={() => toast.success('Settings saved')}>
-            <Save className="mr-2 h-4 w-4" /> Save changes
+          <Button
+            disabled={update.isPending}
+            onClick={() => update.mutate(form, { onSuccess: () => refresh() })}
+          >
+            <Save className="mr-2 h-4 w-4" /> {update.isPending ? 'Saving…' : 'Save changes'}
           </Button>
         </div>
       </CardContent>
@@ -157,6 +187,20 @@ function ProfileTab() {
 }
 
 function AgencyTab() {
+  const agencyQ = useQuery({
+    queryKey: ['agency'],
+    queryFn: async () => (await api.get<Agency>('/agencies/me')).data,
+  })
+  const update = useUpdateAgency()
+  const [form, setForm] = useState<Partial<Agency>>({})
+  useEffect(() => {
+    if (agencyQ.data) setForm(agencyQ.data)
+  }, [agencyQ.data])
+
+  function set<K extends keyof Agency>(k: K, v: any) {
+    setForm((s) => ({ ...s, [k]: v }))
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -166,35 +210,35 @@ function AgencyTab() {
       <CardContent className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Display name</Label>
-          <Input defaultValue="Alpine Immobilien AG" />
+          <Input value={form.name ?? ''} onChange={(e) => set('name', e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>Legal name</Label>
-          <Input defaultValue="Alpine Immobilien AG" />
+          <Input value={form.legal_name ?? ''} onChange={(e) => set('legal_name', e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>Email</Label>
-          <Input defaultValue="info@alpine-immo.ch" />
+          <Input value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>Phone</Label>
-          <Input defaultValue="+41 44 200 30 40" />
+          <Input value={form.phone ?? ''} onChange={(e) => set('phone', e.target.value)} />
         </div>
         <div className="col-span-2 space-y-2">
           <Label>Website</Label>
-          <Input defaultValue="https://alpine-immo.ch" />
+          <Input value={form.website ?? ''} onChange={(e) => set('website', e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>VAT</Label>
-          <Input defaultValue="CHE-101.234.567 MWST" />
+          <Input value={form.vat_number ?? ''} onChange={(e) => set('vat_number', e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>SVIT / USPI reg.</Label>
-          <Input defaultValue="SVIT-44892" />
+          <Input value={form.sia_number ?? ''} onChange={(e) => set('sia_number', e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>Default currency</Label>
-          <Select defaultValue="CHF">
+          <Select value={form.default_currency ?? 'CHF'} onValueChange={(v) => set('default_currency', v)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="CHF">CHF</SelectItem>
@@ -204,7 +248,7 @@ function AgencyTab() {
         </div>
         <div className="space-y-2">
           <Label>Default locale</Label>
-          <Select defaultValue="de-CH">
+          <Select value={form.default_locale ?? 'de-CH'} onValueChange={(v) => set('default_locale', v)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="de-CH">Deutsch (CH)</SelectItem>
@@ -215,8 +259,8 @@ function AgencyTab() {
           </Select>
         </div>
         <div className="col-span-2 flex justify-end">
-          <Button onClick={() => toast.success('Agency details saved')}>
-            <Save className="mr-2 h-4 w-4" /> Save changes
+          <Button disabled={update.isPending} onClick={() => update.mutate(form)}>
+            <Save className="mr-2 h-4 w-4" /> {update.isPending ? 'Saving…' : 'Save changes'}
           </Button>
         </div>
       </CardContent>

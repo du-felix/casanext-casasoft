@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Plus, LayoutGrid, List, Filter, MapPin, Bed, Bath, Square } from 'lucide-react'
+import { Plus, LayoutGrid, List, Filter, MapPin, Bed, Square, Trash2, Download, Copy } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -21,6 +22,11 @@ import {
   OFFER_TYPE_LABEL,
 } from '@/lib/labels'
 import { useQuickCreate } from '@/components/QuickCreate'
+import {
+  useBulkDeleteProperties,
+  useBulkStatusProperties,
+  useDuplicateProperty,
+} from '@/lib/mutations'
 
 export function PropertiesList() {
   const [view, setView] = useState<'grid' | 'list'>('grid')
@@ -28,7 +34,23 @@ export function PropertiesList() {
   const [status, setStatus] = useState<string>('all')
   const [offerType, setOfferType] = useState<string>('all')
   const [propertyType, setPropertyType] = useState<string>('all')
+  const [selected, setSelected] = useState<Set<number>>(new Set())
   const openQuickCreate = useQuickCreate((s) => s.open)
+  const bulkDelete = useBulkDeleteProperties()
+  const bulkStatus = useBulkStatusProperties()
+  const duplicate = useDuplicateProperty()
+
+  function toggle(id: number) {
+    setSelected((s) => {
+      const next = new Set(s)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  function clearSelection() {
+    setSelected(new Set())
+  }
 
   const query = useQuery({
     queryKey: ['properties', { q, status, offerType, propertyType }],
@@ -51,9 +73,19 @@ export function PropertiesList() {
         title="Properties"
         description={`${query.data?.count ?? 0} listings in your portfolio`}
         actions={
-          <Button onClick={() => openQuickCreate('property')}>
-            <Plus className="mr-2 h-4 w-4" /> New listing
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                window.open('/api/exports/properties.csv', '_blank')
+              }}
+            >
+              <Download className="mr-2 h-4 w-4" /> Export CSV
+            </Button>
+            <Button onClick={() => openQuickCreate('property')}>
+              <Plus className="mr-2 h-4 w-4" /> New listing
+            </Button>
+          </>
         }
       />
 
@@ -127,15 +159,70 @@ export function PropertiesList() {
         </CardContent>
       </Card>
 
+      {selected.size > 0 && (
+        <Card className="border-[var(--clay)]/40 bg-[oklch(0.55_0.13_40/0.05)]">
+          <CardContent className="flex flex-wrap items-center gap-3 p-3">
+            <div className="font-mono text-[11px] uppercase tracking-[0.18em]">
+              {selected.size} selected
+            </div>
+            <Select onValueChange={(v) => bulkStatus.mutate({ ids: [...selected], status: v }, { onSuccess: clearSelection })}>
+              <SelectTrigger className="h-8 w-44 text-xs">
+                <SelectValue placeholder="Change status…" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">Mark as draft</SelectItem>
+                <SelectItem value="active">Publish (active)</SelectItem>
+                <SelectItem value="reserved">Reserved</SelectItem>
+                <SelectItem value="sold">Sold</SelectItem>
+                <SelectItem value="rented">Rented</SelectItem>
+                <SelectItem value="withdrawn">Withdrawn</SelectItem>
+                <SelectItem value="archived">Archived</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (confirm(`Delete ${selected.size} listing(s)?`)) {
+                  bulkDelete.mutate([...selected], { onSuccess: clearSelection })
+                }
+              }}
+            >
+              <Trash2 className="mr-2 h-3 w-3" /> Delete
+            </Button>
+            <Button variant="ghost" size="sm" onClick={clearSelection}>
+              Clear
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {view === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {query.data?.items.map((p) => <PropertyCard key={p.id} property={p} />)}
+          {query.data?.items.map((p) => (
+            <PropertyCard
+              key={p.id}
+              property={p}
+              selected={selected.has(p.id)}
+              onToggle={() => toggle(p.id)}
+              onDuplicate={() => duplicate.mutate(p.id)}
+            />
+          ))}
         </div>
       ) : (
         <Card>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-8">
+                  <Checkbox
+                    checked={query.data?.items.every((p) => selected.has(p.id)) && (query.data?.items.length ?? 0) > 0}
+                    onCheckedChange={(v) => {
+                      if (v) setSelected(new Set(query.data?.items.map((p) => p.id) ?? []))
+                      else clearSelection()
+                    }}
+                  />
+                </TableHead>
                 <TableHead>Property</TableHead>
                 <TableHead>Reference</TableHead>
                 <TableHead>City</TableHead>
@@ -144,11 +231,15 @@ export function PropertiesList() {
                 <TableHead className="text-right">Rooms</TableHead>
                 <TableHead className="text-right">Surface</TableHead>
                 <TableHead className="text-right">Price</TableHead>
+                <TableHead className="w-12"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {query.data?.items.map((p) => (
-                <TableRow key={p.id} className="cursor-pointer">
+                <TableRow key={p.id}>
+                  <TableCell>
+                    <Checkbox checked={selected.has(p.id)} onCheckedChange={() => toggle(p.id)} />
+                  </TableCell>
                   <TableCell>
                     <Link to="/properties/$id" params={{ id: String(p.id) }} className="flex items-center gap-3">
                       <Avatar className="h-10 w-10 rounded-md">
@@ -173,6 +264,19 @@ export function PropertiesList() {
                   <TableCell className="text-right font-medium tabular-nums">
                     {formatCurrency(p.price ? Number(p.price) : null, p.currency)}
                   </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        duplicate.mutate(p.id)
+                      }}
+                      title="Duplicate"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -183,10 +287,20 @@ export function PropertiesList() {
   )
 }
 
-function PropertyCard({ property: p }: { property: PropertyListItem }) {
+function PropertyCard({
+  property: p,
+  selected,
+  onToggle,
+  onDuplicate,
+}: {
+  property: PropertyListItem
+  selected: boolean
+  onToggle: () => void
+  onDuplicate: () => void
+}) {
   return (
-    <Link to="/properties/$id" params={{ id: String(p.id) }}>
-      <Card className="overflow-hidden p-0 transition-shadow hover:shadow-md">
+    <Card className={`overflow-hidden p-0 transition-shadow hover:shadow-md ${selected ? 'ring-2 ring-[var(--clay)]' : ''}`}>
+      <Link to="/properties/$id" params={{ id: String(p.id) }} className="block">
         <div className="relative aspect-[4/3] bg-muted">
           {p.primary_image ? (
             <img
@@ -200,8 +314,27 @@ function PropertyCard({ property: p }: { property: PropertyListItem }) {
               No image
             </div>
           )}
+          <div
+            className="absolute left-3 top-3 flex h-6 w-6 items-center justify-center rounded bg-background/90 backdrop-blur"
+            onClick={(e) => {
+              e.preventDefault()
+              onToggle()
+            }}
+          >
+            <Checkbox checked={selected} onCheckedChange={onToggle} />
+          </div>
+          <button
+            className="absolute right-3 top-12 flex h-8 w-8 items-center justify-center rounded bg-background/90 backdrop-blur opacity-0 transition-opacity hover:bg-background group-hover:opacity-100"
+            onClick={(e) => {
+              e.preventDefault()
+              onDuplicate()
+            }}
+            title="Duplicate"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
           <Badge
-            className={`absolute left-3 top-3 ${PROPERTY_STATUS_TONE[p.status]} border-0 capitalize`}
+            className={`absolute left-12 top-3 ${PROPERTY_STATUS_TONE[p.status]} border-0 capitalize`}
           >
             {PROPERTY_STATUS_LABEL[p.status]}
           </Badge>
@@ -234,7 +367,7 @@ function PropertyCard({ property: p }: { property: PropertyListItem }) {
             <span className="ml-auto font-mono text-[10px]">{p.reference}</span>
           </div>
         </div>
-      </Card>
-    </Link>
+      </Link>
+    </Card>
   )
 }

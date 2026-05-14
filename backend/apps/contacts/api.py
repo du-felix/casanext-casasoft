@@ -183,6 +183,154 @@ def delete_contact(request: HttpRequest, contact_id: int):
     return {"detail": "deleted"}
 
 
+class BulkIds(Schema):
+    ids: list[int]
+
+
+class BulkTagIn(BulkIds):
+    tag: str
+
+
+@router.post("/bulk/delete")
+def bulk_delete_contacts(request: HttpRequest, payload: BulkIds):
+    qs = Contact.objects.filter(pk__in=payload.ids)
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+    count = qs.count()
+    qs.delete()
+    return {"detail": f"Deleted {count} contacts.", "count": count}
+
+
+@router.post("/bulk/tag")
+def bulk_tag_contacts(request: HttpRequest, payload: BulkTagIn):
+    qs = Contact.objects.filter(pk__in=payload.ids)
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+    count = 0
+    for c in qs:
+        if payload.tag not in (c.tags or []):
+            c.tags = (c.tags or []) + [payload.tag]
+            c.save(update_fields=["tags"])
+            count += 1
+    return {"detail": f"Tagged {count} contacts.", "count": count}
+
+
+@router.get("/duplicates/check")
+def check_duplicates(request: HttpRequest):
+    """Find contacts that look like duplicates (same email or same first+last name)."""
+    qs = Contact.objects.all()
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+
+    from collections import defaultdict
+
+    by_email: dict[str, list] = defaultdict(list)
+    by_name: dict[str, list] = defaultdict(list)
+    for c in qs:
+        if c.email:
+            by_email[c.email.lower()].append(c)
+        full = f"{c.first_name} {c.last_name}".strip().lower()
+        if full and len(full) > 3:
+            by_name[full].append(c)
+
+    groups = []
+    for email, group in by_email.items():
+        if len(group) > 1:
+            groups.append({"reason": "email", "value": email, "ids": [c.id for c in group]})
+    for name, group in by_name.items():
+        if len(group) > 1 and not any(g["reason"] == "email" and any(c.id in g["ids"] for c in group) for g in groups):
+            groups.append({"reason": "name", "value": name, "ids": [c.id for c in group]})
+
+    return {"count": len(groups), "groups": groups}
+
+
+class MergeIn(Schema):
+    primary_id: int
+    duplicate_ids: list[int]
+
+
+@router.post("/merge")
+def merge_contacts(request: HttpRequest, payload: MergeIn):
+    primary = get_object_or_404(Contact, pk=payload.primary_id)
+    duplicates = Contact.objects.filter(pk__in=payload.duplicate_ids).exclude(pk=primary.pk)
+
+    # Move related records to primary
+    from apps.contacts.models import ContactActivity, SearchProfile
+    from apps.leads.models import Lead
+    from apps.viewings.models import Viewing
+    from apps.communications.models import Message
+    from apps.documents.models import Document
+
+    for d in duplicates:
+        SearchProfile.objects.filter(contact=d).update(contact=primary)
+        ContactActivity.objects.filter(contact=d).update(contact=primary)
+        Lead.objects.filter(contact=d).update(contact=primary)
+        Viewing.objects.filter(contact=d).update(contact=primary)
+        Message.objects.filter(contact=d).update(contact=primary)
+        Document.objects.filter(related_contact=d).update(related_contact=primary)
+        # Merge tags
+        primary.tags = list(set((primary.tags or []) + (d.tags or [])))
+        # Keep non-empty fields from duplicate if primary is empty
+        for field in ("phone", "mobile", "street", "city", "zip_code", "birthdate", "notes"):
+            if not getattr(primary, field) and getattr(d, field):
+                setattr(primary, field, getattr(d, field))
+        d.delete()
+
+    primary.save()
+    return {"detail": f"Merged {len(payload.duplicate_ids)} contacts into {primary.display_name}.", "id": primary.id}
+
+
+class SearchProfileIn(Schema):
+    title: str
+    is_active: bool = True
+    property_types: list = []
+    offer_type: str = "sale"
+    cities: list = []
+    min_price: float | None = None
+    max_price: float | None = None
+    min_rooms: float | None = None
+    max_rooms: float | None = None
+    min_living_surface: int | None = None
+    max_living_surface: int | None = None
+    required_features: list = []
+    notes: str = ""
+    notify_email: bool = True
+    notify_in_app: bool = True
+
+
+@router.post("/{contact_id}/search-profiles", response=SearchProfileOut)
+def create_search_profile(request: HttpRequest, contact_id: int, payload: SearchProfileIn):
+    c = get_object_or_404(Contact, pk=contact_id)
+    sp = SearchProfile.objects.create(contact=c, **payload.dict())
+    return _search_profile_dict(sp)
+
+
+class ActivityIn(Schema):
+    kind: str
+    title: str
+    body: str = ""
+    related_property_id: int | None = None
+    occurred_at: str | None = None  # ISO string; defaults to now
+
+
+@router.post("/{contact_id}/activities", response=ActivityOut)
+def create_activity(request: HttpRequest, contact_id: int, payload: ActivityIn):
+    from django.utils import timezone as tz
+
+    c = get_object_or_404(Contact, pk=contact_id)
+    occurred_at = payload.occurred_at or tz.now().isoformat()
+    activity = ContactActivity.objects.create(
+        contact=c,
+        user=request.user,
+        kind=payload.kind,
+        title=payload.title,
+        body=payload.body,
+        related_property_id=payload.related_property_id,
+        occurred_at=occurred_at,
+    )
+    return _activity_dict(activity)
+
+
 def _contact_list_dict(c: Contact) -> dict:
     return {
         "id": c.id,

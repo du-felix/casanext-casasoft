@@ -29,6 +29,26 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Progress } from '@/components/ui/progress'
 import { api } from '@/lib/api'
 import type { KanbanColumn, PropertyListItem, Viewing, Task } from '@/lib/types'
+
+interface DashboardStats {
+  counts: {
+    properties_total: number
+    properties_active: number
+    properties_draft: number
+    properties_sold: number
+    contacts: number
+    leads_open: number
+    viewings_week: number
+    open_tasks: number
+    urgent_tasks: number
+    duplicate_groups: number
+  }
+  pipeline_value: number
+  lead_stages: { stage: string; count: number }[]
+  property_status: { status: string; count: number }[]
+  upcoming_birthdays: { id: number; name: string; date: string; days: number }[]
+  alerts: { kind: string; title: string; body: string }[]
+}
 import { formatCurrency, formatDateTime, initials } from '@/lib/utils'
 import { LEAD_STAGE_LABEL, PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, TASK_PRIORITY_TONE } from '@/lib/labels'
 import { useAuth } from '@/lib/auth'
@@ -52,6 +72,11 @@ const PORTAL_PERF = [
 
 export function Dashboard() {
   const { user } = useAuth()
+
+  const statsQ = useQuery({
+    queryKey: ['dashboard', 'stats'],
+    queryFn: async () => (await api.get<DashboardStats>('/dashboard/stats')).data,
+  })
 
   const propertiesQ = useQuery({
     queryKey: ['properties', { limit: 5 }],
@@ -87,14 +112,9 @@ export function Dashboard() {
     },
   })
 
-  const totalProperties = propertiesQ.data?.count ?? 0
-  const activeProperties =
-    propertiesQ.data?.items.filter((p) => p.status === 'active').length ?? 0
-  const totalPipelineValue =
-    kanbanQ.data?.columns
-      .filter((c) => !['won', 'lost'].includes(c.stage))
-      .reduce((sum, c) => sum + c.total_value, 0) ?? 0
-  const wonThisMonth = kanbanQ.data?.columns.find((c) => c.stage === 'won')?.count ?? 0
+  const counts = statsQ.data?.counts
+  const totalPipelineValue = statsQ.data?.pipeline_value ?? 0
+  const wonThisMonth = statsQ.data?.lead_stages.find((c) => c.stage === 'won')?.count ?? 0
 
   return (
     <div className="space-y-6">
@@ -103,16 +123,30 @@ export function Dashboard() {
         description="Here's what's happening across your portfolio today."
         actions={
           <Button>
-            <Bell className="mr-2 h-4 w-4" />3 alerts
+            <Bell className="mr-2 h-4 w-4" />
+            {statsQ.data?.alerts.length ?? 0} alerts
           </Button>
         }
       />
 
+      {statsQ.data?.alerts && statsQ.data.alerts.length > 0 && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {statsQ.data.alerts.map((a, i) => (
+            <Card key={i} className={`border-l-4 ${a.kind === 'warning' ? 'border-l-amber-500' : 'border-l-blue-500'}`}>
+              <CardContent className="p-4">
+                <div className="text-sm font-medium">{a.title}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground">{a.body}</div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Active listings"
-          value={String(activeProperties)}
-          subValue={`${totalProperties} total`}
+          value={String(counts?.properties_active ?? 0)}
+          subValue={`${counts?.properties_total ?? 0} total · ${counts?.properties_draft ?? 0} draft`}
           icon={Building2}
           trend="+12%"
           trendUp
@@ -120,7 +154,7 @@ export function Dashboard() {
         <KpiCard
           label="Pipeline value"
           value={formatCurrency(totalPipelineValue)}
-          subValue={`${kanbanQ.data?.columns.reduce((s, c) => s + c.count, 0) ?? 0} leads`}
+          subValue={`${counts?.leads_open ?? 0} open leads`}
           icon={Target}
           trend="+8%"
           trendUp
@@ -135,13 +169,51 @@ export function Dashboard() {
         />
         <KpiCard
           label="Upcoming viewings"
-          value={String(viewingsQ.data?.length ?? 0)}
-          subValue="next 14 days"
+          value={String(counts?.viewings_week ?? 0)}
+          subValue="next 7 days"
           icon={CalendarDays}
           trend="-5%"
           trendUp={false}
         />
       </div>
+
+      {(counts?.duplicate_groups ?? 0) > 0 && (
+        <Card className="border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/30">
+          <CardContent className="flex items-center justify-between p-4">
+            <div>
+              <div className="font-medium">{counts!.duplicate_groups} duplicate contact groups detected</div>
+              <div className="text-xs text-muted-foreground">Review and merge to keep the CRM tidy.</div>
+            </div>
+            <Button variant="outline" asChild size="sm">
+              <Link to="/contacts">Review</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {statsQ.data?.upcoming_birthdays && statsQ.data.upcoming_birthdays.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Upcoming birthdays</CardTitle>
+            <CardDescription>Send a personal note — small touch, big effect.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            {statsQ.data.upcoming_birthdays.map((b) => (
+              <Link
+                key={b.id}
+                to="/contacts/$id"
+                params={{ id: String(b.id) }}
+                className="rounded-md border px-3 py-2 text-sm hover:bg-accent/50"
+              >
+                <div className="font-medium">{b.name}</div>
+                <div className="text-xs text-muted-foreground">
+                  in {b.days} {b.days === 1 ? 'day' : 'days'}
+                </div>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

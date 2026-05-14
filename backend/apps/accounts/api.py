@@ -64,6 +64,62 @@ def me(request: HttpRequest):
     return _user_to_schema(request.user)
 
 
+class UserUpdateIn(Schema):
+    first_name: str | None = None
+    last_name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    job_title: str | None = None
+    avatar_url: str | None = None
+    locale: str | None = None
+    timezone: str | None = None
+    notify_email: bool | None = None
+    notify_sms: bool | None = None
+    notify_in_app: bool | None = None
+
+
+@router.patch("/me", auth=django_auth, response=UserOut)
+def update_me(request: HttpRequest, payload: UserUpdateIn):
+    user = request.user
+    for k, v in payload.dict(exclude_unset=True).items():
+        setattr(user, k, v)
+    user.save()
+    return _user_to_schema(user)
+
+
+class PasswordChangeIn(Schema):
+    current_password: str
+    new_password: str
+
+
+@router.post(
+    "/change-password",
+    auth=django_auth,
+    response={200: MessageOut, 400: MessageOut},
+)
+def change_password(request: HttpRequest, payload: PasswordChangeIn):
+    user = request.user
+    if not user.check_password(payload.current_password):
+        return 400, {"detail": "Current password is wrong."}
+    if len(payload.new_password) < 8:
+        return 400, {"detail": "Password must be at least 8 characters."}
+    user.set_password(payload.new_password)
+    user.save()
+    # Re-login so session stays valid
+    login(request, user)
+    return 200, {"detail": "Password updated."}
+
+
+@router.get("/team", auth=django_auth, response=list[UserOut])
+def list_team(request: HttpRequest):
+    if request.user.agency_id is None:
+        return []
+    return [
+        _user_to_schema(u)
+        for u in User.objects.filter(agency_id=request.user.agency_id).order_by("last_name", "first_name")
+    ]
+
+
 def _user_to_schema(user: User) -> dict:
     return {
         "id": user.id,
