@@ -34,6 +34,9 @@ INSTALLED_APPS = [
     "apps.communications",
     "apps.documents",
     "apps.tasks",
+    "apps.integrations",
+    "apps.ai",
+    "apps.reports",
 ]
 
 MIDDLEWARE = [
@@ -110,3 +113,10 @@ CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_HTTPONLY = False  # so the SPA can read it and send X-CSRFToken
 
 LOGIN_URL = "/api/auth/login"
+
+# Optional platform default for Infomaniak AI Tools — used when an agency has
+# not configured their own credential. All AI endpoints are gated; they degrade
+# to a 503 "Not configured" response if neither this nor a credential row exists.
+INFOMANIAK_API_KEY = env("INFOMANIAK_API_KEY", default="")
+INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="")
+INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="mixtral")

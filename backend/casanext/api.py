@@ -9,8 +9,11 @@ from apps.agencies.dashboard import router as dashboard_router
 from apps.agencies.exports import router as exports_router
 from apps.communications.api import router as communications_router
 from apps.contacts.api import router as contacts_router
+from apps.ai.api import router as ai_router
 from apps.documents.api import router as documents_router
+from apps.integrations.api import router as integrations_router
 from apps.leads.api import router as leads_router
+from apps.reports.api import router as reports_router
 from apps.properties.api import router as properties_router
 from apps.tasks.api import router as tasks_router
 from apps.viewings.api import router as viewings_router
@@ -35,3 +38,6 @@ api.add_router("/documents", documents_router, auth=django_auth)
 api.add_router("/tasks", tasks_router, auth=django_auth)
 api.add_router("/dashboard", dashboard_router, auth=django_auth)
 api.add_router("/exports", exports_router, auth=django_auth)
+api.add_router("/integrations", integrations_router, auth=django_auth)
+api.add_router("/ai", ai_router, auth=django_auth)
+api.add_router("/reports", reports_router, auth=django_auth)

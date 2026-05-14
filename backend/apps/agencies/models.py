@@ -35,6 +35,11 @@ class Agency(models.Model):
     default_locale = models.CharField(max_length=8, default="de-CH")
     languages = models.JSONField(default=list, blank=True)  # ["de", "fr", "it", "en"]
 
+    # Which AI provider this agency wants for the /api/ai/* endpoints.
+    # Empty = "auto": first configured AI-kind credential wins. Otherwise
+    # must match an IntegrationProvider.slug whose credential is configured.
+    ai_provider_slug = models.CharField(max_length=40, blank=True, default="")
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

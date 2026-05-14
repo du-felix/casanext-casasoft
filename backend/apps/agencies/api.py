@@ -29,6 +29,7 @@ class AgencyOut(Schema):
     default_currency: str
     default_locale: str
     languages: list
+    ai_provider_slug: str
 
 
 class BranchOut(Schema):
@@ -61,6 +62,7 @@ class AgencyUpdateIn(Schema):
     default_currency: str | None = None
     default_locale: str | None = None
     languages: list | None = None
+    ai_provider_slug: str | None = None
 
 
 @router.get("/me", response=AgencyOut | None)

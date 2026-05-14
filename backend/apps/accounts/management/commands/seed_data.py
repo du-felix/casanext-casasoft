@@ -10,7 +10,7 @@ from django.utils import timezone
 from faker import Faker
 
 from apps.agencies.models import Agency, Branch
-from apps.communications.models import Campaign, Message, MessageTemplate
+from apps.communications.models import Campaign, EmailMessage, Message, MessageTemplate
 from apps.contacts.models import Contact, ContactActivity, SearchProfile
 from apps.documents.models import Document
 from apps.leads.models import Lead
@@ -129,6 +129,7 @@ class Command(BaseCommand):
             Task.objects.all().delete()
             Document.objects.all().delete()
             Message.objects.all().delete()
+            EmailMessage.objects.all().delete()
             Campaign.objects.all().delete()
             MessageTemplate.objects.all().delete()
             Agency.objects.all().delete()
@@ -197,7 +198,8 @@ class Command(BaseCommand):
         )
 
         # ----- Users -----
-        if not User.objects.filter(email="admin@casanext.dev").exists():
+        admin = User.objects.filter(email="admin@casanext.dev").first()
+        if not admin:
             admin = User.objects.create_superuser(
                 username="admin",
                 email="admin@casanext.dev",
@@ -205,9 +207,9 @@ class Command(BaseCommand):
                 first_name="Admin",
                 last_name="Casanext",
             )
-            admin.agency = agency
-            admin.role = User.Role.ADMIN
-            admin.save()
+        admin.agency = agency
+        admin.role = User.Role.ADMIN
+        admin.save()
 
         agent_users: list[User] = []
         agent_profiles = [
@@ -662,6 +664,69 @@ class Command(BaseCommand):
                 to_address=contact.email if channel == "email" else contact.mobile,
                 from_address="agent@alpine-immo.ch",
                 sent_at=sent,
+            )
+
+        # ----- Unified Inbox (EmailMessage) -----
+        # 25 realistic threads — what the Inbox UI runs against until real
+        # IMAP / Gmail / M365 sync is wired.
+        inbox_subjects = {
+            "viewing": [
+                "Besichtigung — {prop}",
+                "Visit request: {prop}",
+                "Demande de visite — {prop}",
+                "Disponibile per visita?",
+            ],
+            "price": [
+                "Preisanfrage — {prop}",
+                "Is the price negotiable?",
+                "Question prix — {prop}",
+                "Margine sul prezzo?",
+            ],
+            "general": [
+                "Frage zu {prop}",
+                "Question about {prop}",
+                "Renseignements complémentaires",
+                "Quale piano?",
+            ],
+        }
+        portal_sources = ["immoscout24", "homegate", "newhome", "comparis", "website"]
+        intent_pool = ["viewing", "price", "general", "general", "viewing", "urgent"]
+        for i in range(25):
+            contact = random.choice(contacts)
+            related = random.choice(properties) if random.random() < 0.75 else None
+            intent = random.choice(intent_pool)
+            subj_pool = inbox_subjects.get(intent, inbox_subjects["general"])
+            subj = random.choice(subj_pool).format(
+                prop=related.title if related else "your listing"
+            )
+            received = timezone.now() - timedelta(
+                days=random.randint(0, 21), hours=random.randint(0, 23)
+            )
+            EmailMessage.objects.create(
+                agency=agency,
+                folder="inbox",
+                channel=random.choices(["email", "portal", "sms"], [0.65, 0.3, 0.05])[0],
+                contact=contact,
+                related_property=related,
+                thread_id=f"seed-{i}-{contact.id}",
+                from_name=contact.display_name,
+                from_address=contact.email or f"contact{contact.id}@example.ch",
+                subject=subj,
+                body_text=fake.paragraph(nb_sentences=random.randint(2, 5)),
+                intent=intent,
+                ai_summary=random.choice(
+                    [
+                        "Interested in viewing — proposes evening slot.",
+                        "Asking about price flexibility and energy class.",
+                        "Wants more details about the surrounding area.",
+                        "Urgent — needs decision by end of week.",
+                        "",
+                    ]
+                ),
+                portal_source=random.choice(portal_sources) if random.random() < 0.4 else "",
+                received_at=received,
+                read=random.random() < 0.5,
+                starred=random.random() < 0.15,
             )
 
         # ----- Campaigns -----

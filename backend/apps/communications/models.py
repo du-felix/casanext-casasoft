@@ -114,3 +114,71 @@ class Campaign(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class EmailMessage(models.Model):
+    """An inbound (or sent) email shown in the Unified Inbox.
+
+    Until a real IMAP / Gmail / M365 adapter is wired, rows here are produced
+    by the seed command (`seed_data --reset`) from existing contacts. The data
+    contract is what the inbox UI reads — so the IMAP adapter just needs to
+    persist matching rows when it lands.
+    """
+
+    class Folder(models.TextChoices):
+        INBOX = "inbox", "Inbox"
+        SENT = "sent", "Sent"
+        DRAFT = "draft", "Draft"
+        ARCHIVED = "archived", "Archived"
+        TRASH = "trash", "Trash"
+
+    class Channel(models.TextChoices):
+        EMAIL = "email", "Email"
+        SMS = "sms", "SMS"
+        PORTAL = "portal", "Portal inquiry"
+
+    class Intent(models.TextChoices):
+        VIEWING = "viewing", "Viewing request"
+        PRICE = "price", "Price question"
+        GENERAL = "general", "General"
+        URGENT = "urgent", "Urgent"
+        SPAM = "spam", "Spam"
+
+    agency = models.ForeignKey("agencies.Agency", on_delete=models.CASCADE, related_name="inbox")
+    folder = models.CharField(max_length=15, choices=Folder.choices, default=Folder.INBOX)
+    channel = models.CharField(max_length=15, choices=Channel.choices, default=Channel.EMAIL)
+
+    contact = models.ForeignKey(
+        "contacts.Contact", on_delete=models.SET_NULL, null=True, blank=True, related_name="inbox_messages"
+    )
+    related_property = models.ForeignKey(
+        "properties.Property", on_delete=models.SET_NULL, null=True, blank=True
+    )
+
+    thread_id = models.CharField(max_length=120, blank=True, db_index=True)
+    from_name = models.CharField(max_length=200, blank=True)
+    from_address = models.CharField(max_length=200, blank=True)
+    subject = models.CharField(max_length=400, blank=True)
+    body_text = models.TextField(blank=True)
+    body_html = models.TextField(blank=True)
+
+    intent = models.CharField(max_length=15, choices=Intent.choices, default=Intent.GENERAL)
+    ai_summary = models.CharField(max_length=400, blank=True)
+    portal_source = models.CharField(max_length=60, blank=True)
+
+    received_at = models.DateTimeField()
+    read = models.BooleanField(default=False)
+    starred = models.BooleanField(default=False)
+    replied = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-received_at"]
+        indexes = [
+            models.Index(fields=["agency", "folder", "-received_at"]),
+            models.Index(fields=["contact"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.from_name or self.from_address}: {self.subject[:60]}"

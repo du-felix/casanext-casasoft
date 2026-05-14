@@ -31,7 +31,9 @@ class Document(models.Model):
     kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.OTHER)
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.DRAFT)
 
-    file_url = models.URLField(max_length=500)
+    # Either a remote URL (legacy / external doc) OR a locally-stored file.
+    file_url = models.URLField(max_length=500, blank=True)
+    file = models.FileField(upload_to="documents/%Y/%m/", blank=True, null=True)
     file_size_kb = models.PositiveIntegerField(default=0)
     mime_type = models.CharField(max_length=80, blank=True)
 
