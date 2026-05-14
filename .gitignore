@@ -50,3 +50,6 @@ coverage/
 
 # Sub-agent transcripts (just in case)
 /tmp/
+
+# Claude Code state
+.claude/
