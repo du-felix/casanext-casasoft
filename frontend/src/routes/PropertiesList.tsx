@@ -20,6 +20,7 @@ import {
   PROPERTY_TYPE_LABEL,
   OFFER_TYPE_LABEL,
 } from '@/lib/labels'
+import { useQuickCreate } from '@/components/QuickCreate'
 
 export function PropertiesList() {
   const [view, setView] = useState<'grid' | 'list'>('grid')
@@ -27,6 +28,7 @@ export function PropertiesList() {
   const [status, setStatus] = useState<string>('all')
   const [offerType, setOfferType] = useState<string>('all')
   const [propertyType, setPropertyType] = useState<string>('all')
+  const openQuickCreate = useQuickCreate((s) => s.open)
 
   const query = useQuery({
     queryKey: ['properties', { q, status, offerType, propertyType }],
@@ -49,7 +51,7 @@ export function PropertiesList() {
         title="Properties"
         description={`${query.data?.count ?? 0} listings in your portfolio`}
         actions={
-          <Button>
+          <Button onClick={() => openQuickCreate('property')}>
             <Plus className="mr-2 h-4 w-4" /> New listing
           </Button>
         }

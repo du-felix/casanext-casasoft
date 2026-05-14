@@ -22,6 +22,10 @@ import { Matching } from '@/routes/Matching'
 import { Publication } from '@/routes/Publication'
 import { Reports } from '@/routes/Reports'
 import { Settings } from '@/routes/Settings'
+import { AIHub } from '@/routes/AIHub'
+import { UnifiedInbox } from '@/routes/UnifiedInbox'
+import { SmartListing } from '@/routes/SmartListing'
+import { Mandates } from '@/routes/Mandates'
 import { NotFound } from '@/routes/NotFound'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -30,7 +34,7 @@ function RequireAuth() {
   const { user, isLoading } = useAuth()
   if (isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center text-muted-foreground">
+      <div className="flex h-screen items-center justify-center font-mono text-xs uppercase tracking-[0.3em] text-muted-foreground">
         Loading…
       </div>
     )
@@ -50,7 +54,6 @@ function RedirectIfAuthed() {
   return <Outlet />
 }
 
-// Public routes (login, forgot password)
 const publicLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'public',
@@ -69,7 +72,6 @@ const forgotRoute = createRoute({
   component: ForgotPasswordPage,
 })
 
-// Protected routes
 const appLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
@@ -172,6 +174,31 @@ const settingsTabRoute = createRoute({
   component: Settings,
 })
 
+// Nestermind-inspired additions
+const aiHubRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/ai',
+  component: AIHub,
+})
+
+const inboxRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/inbox',
+  component: UnifiedInbox,
+})
+
+const smartListingRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/smart-listing',
+  component: SmartListing,
+})
+
+const mandatesRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/mandates',
+  component: Mandates,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -182,16 +209,20 @@ export const routeTree = rootRoute.addChildren([
   publicLayoutRoute.addChildren([loginRoute, forgotRoute]),
   appLayoutRoute.addChildren([
     dashboardRoute,
+    inboxRoute,
+    aiHubRoute,
     propertiesRoute,
     propertyDetailRoute,
+    smartListingRoute,
     contactsRoute,
     contactDetailRoute,
     leadsRoute,
+    matchingRoute,
     viewingsRoute,
     communicationsRoute,
     documentsRoute,
     tasksRoute,
-    matchingRoute,
+    mandatesRoute,
     publicationRoute,
     reportsRoute,
     settingsRoute,

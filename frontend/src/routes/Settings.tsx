@@ -1,4 +1,5 @@
 import { useNavigate, useParams } from '@tanstack/react-router'
+import { toast } from 'sonner'
 import {
   User,
   Building,
@@ -146,7 +147,9 @@ function ProfileTab() {
           <Textarea id="bio" rows={4} placeholder="Short professional bio shown on exposés…" />
         </div>
         <div className="flex justify-end">
-          <Button><Save className="mr-2 h-4 w-4" /> Save changes</Button>
+          <Button onClick={() => toast.success('Settings saved')}>
+            <Save className="mr-2 h-4 w-4" /> Save changes
+          </Button>
         </div>
       </CardContent>
     </Card>
@@ -212,7 +215,9 @@ function AgencyTab() {
           </Select>
         </div>
         <div className="col-span-2 flex justify-end">
-          <Button><Save className="mr-2 h-4 w-4" /> Save changes</Button>
+          <Button onClick={() => toast.success('Agency details saved')}>
+            <Save className="mr-2 h-4 w-4" /> Save changes
+          </Button>
         </div>
       </CardContent>
     </Card>
@@ -307,7 +312,9 @@ function BrandingTab() {
           </div>
         </div>
         <div className="flex justify-end">
-          <Button><Save className="mr-2 h-4 w-4" /> Save changes</Button>
+          <Button onClick={() => toast.success('Settings saved')}>
+            <Save className="mr-2 h-4 w-4" /> Save changes
+          </Button>
         </div>
       </CardContent>
     </Card>

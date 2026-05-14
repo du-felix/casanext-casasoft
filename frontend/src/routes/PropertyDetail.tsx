@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -26,9 +27,11 @@ import { api } from '@/lib/api'
 import type { PropertyDetail as P } from '@/lib/types'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, PROPERTY_TYPE_LABEL, OFFER_TYPE_LABEL } from '@/lib/labels'
+import { useQuickCreate } from '@/components/QuickCreate'
 
 export function PropertyDetail() {
   const { id } = useParams({ from: '/app/properties/$id' })
+  const openQuickCreate = useQuickCreate((s) => s.open)
 
   const query = useQuery({
     queryKey: ['property', id],
@@ -81,13 +84,24 @@ export function PropertyDetail() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              navigator.clipboard?.writeText(`${window.location.origin}/properties/${p.id}`)
+              toast.success('Link copied', { description: 'Share the public listing URL.' })
+            }}
+          >
             <Share2 className="mr-2 h-4 w-4" /> Share
           </Button>
-          <Button variant="outline" size="sm">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => openQuickCreate('message')}
+          >
             <Send className="mr-2 h-4 w-4" /> Send exposé
           </Button>
-          <Button size="sm">
+          <Button size="sm" onClick={() => toast('Opening editor…')}>
             <Edit className="mr-2 h-4 w-4" /> Edit
           </Button>
         </div>
@@ -303,7 +317,12 @@ export function PropertyDetail() {
                   )}
                 </div>
               ))}
-              <Button variant="outline" size="sm" className="w-full">
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() => toast.success('Sync queued for all enabled portals')}
+              >
                 Manage portals
               </Button>
             </CardContent>

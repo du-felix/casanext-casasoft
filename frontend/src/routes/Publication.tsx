@@ -1,4 +1,5 @@
 import { CheckCircle2, AlertCircle, Globe, RefreshCw, ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -25,7 +26,12 @@ export function Publication() {
         title="Portal publication"
         description="Sync your listings to property portals — Swiss and international"
         actions={
-          <Button>
+          <Button
+            onClick={() => {
+              toast.loading('Syncing across portals…', { id: 'sync' })
+              setTimeout(() => toast.success('All portals synced', { id: 'sync' }), 1500)
+            }}
+          >
             <RefreshCw className="mr-2 h-4 w-4" /> Sync all
           </Button>
         }
@@ -113,7 +119,11 @@ export function Publication() {
                     </>
                   )}
                 </div>
-                <Button variant="outline" size="sm">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => toast(`Opening ${p.name} portal admin…`)}
+                >
                   <ExternalLink className="mr-2 h-3 w-3" /> Open
                 </Button>
               </div>

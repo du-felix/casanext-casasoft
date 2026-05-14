@@ -11,8 +11,10 @@ import { api } from '@/lib/api'
 import type { KanbanColumn } from '@/lib/types'
 import { formatCurrency, formatDate, initials } from '@/lib/utils'
 import { LEAD_STAGE_TONE } from '@/lib/labels'
+import { useQuickCreate } from '@/components/QuickCreate'
 
 export function LeadsKanban() {
+  const openQuickCreate = useQuickCreate((s) => s.open)
   const query = useQuery({
     queryKey: ['leads', 'kanban'],
     queryFn: async () => {
@@ -31,7 +33,7 @@ export function LeadsKanban() {
         title="Sales pipeline"
         description={`${query.data?.columns.reduce((s, c) => s + c.count, 0) ?? 0} leads · ${formatCurrency(totalValue)} in pipeline`}
         actions={
-          <Button>
+          <Button onClick={() => openQuickCreate('lead')}>
             <Plus className="mr-2 h-4 w-4" /> New lead
           </Button>
         }

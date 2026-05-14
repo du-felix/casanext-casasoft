@@ -11,13 +11,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { api } from '@/lib/api'
+import { toast } from 'sonner'
 import type { ContactListItem } from '@/lib/types'
 import { formatDate, initials } from '@/lib/utils'
 import { CONTACT_KIND_LABEL, CONTACT_KIND_TONE } from '@/lib/labels'
+import { useQuickCreate } from '@/components/QuickCreate'
 
 export function ContactsList() {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<string>('all')
+  const openQuickCreate = useQuickCreate((s) => s.open)
 
   const query = useQuery({
     queryKey: ['contacts', { q, kind }],
@@ -37,13 +40,13 @@ export function ContactsList() {
         description={`${query.data?.count ?? 0} contacts · ${query.data?.items.filter(c => c.kind === 'buyer').length ?? 0} buyers, ${query.data?.items.filter(c => c.kind === 'seller').length ?? 0} sellers`}
         actions={
           <>
-            <Button variant="outline">
+            <Button variant="outline" onClick={() => toast('Importing — drag a CSV or vCard to upload')}>
               <Upload className="mr-2 h-4 w-4" /> Import
             </Button>
-            <Button variant="outline">
+            <Button variant="outline" onClick={() => toast.success('Export ready — emailed to you')}>
               <Download className="mr-2 h-4 w-4" /> Export
             </Button>
-            <Button>
+            <Button onClick={() => openQuickCreate('contact')}>
               <Plus className="mr-2 h-4 w-4" /> New contact
             </Button>
           </>

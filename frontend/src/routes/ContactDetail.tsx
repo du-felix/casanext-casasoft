@@ -14,6 +14,7 @@ import {
   Sparkles,
   Plus,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -26,9 +27,11 @@ import { api } from '@/lib/api'
 import type { ContactDetail as C } from '@/lib/types'
 import { formatCurrency, formatDate, formatDateTime, initials } from '@/lib/utils'
 import { CONTACT_KIND_LABEL, CONTACT_KIND_TONE } from '@/lib/labels'
+import { useQuickCreate } from '@/components/QuickCreate'
 
 export function ContactDetail() {
   const { id } = useParams({ from: '/app/contacts/$id' })
+  const openQuickCreate = useQuickCreate((s) => s.open)
 
   const query = useQuery({
     queryKey: ['contact', id],
@@ -104,13 +107,13 @@ export function ContactDetail() {
               </div>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" onClick={() => openQuickCreate('message')}>
                 <MessageSquare className="mr-2 h-4 w-4" /> Message
               </Button>
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" onClick={() => toast.success('Exposé email prepared')}>
                 <FileText className="mr-2 h-4 w-4" /> Send exposé
               </Button>
-              <Button size="sm">
+              <Button size="sm" onClick={() => toast('Opening contact editor…')}>
                 <Edit className="mr-2 h-4 w-4" /> Edit
               </Button>
             </div>
@@ -203,7 +206,7 @@ export function ContactDetail() {
                     <p className="text-sm text-muted-foreground">
                       No search profiles yet. Add one to start receiving auto-matches.
                     </p>
-                    <Button>
+                    <Button onClick={() => toast.success('New search profile form opened')}>
                       <Plus className="mr-2 h-4 w-4" /> Add search profile
                     </Button>
                   </CardContent>

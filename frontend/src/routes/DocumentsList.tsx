@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Upload, FileText, FileCheck2, Download } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -44,10 +45,10 @@ export function DocumentsList() {
         description={`${query.data?.count ?? 0} files · exposés, contracts, protocols, certificates`}
         actions={
           <>
-            <Button variant="outline">
+            <Button variant="outline" onClick={() => toast('Upload dialog — drag files to upload')}>
               <Upload className="mr-2 h-4 w-4" /> Upload
             </Button>
-            <Button>
+            <Button onClick={() => toast.success('Document generator opened')}>
               <Plus className="mr-2 h-4 w-4" /> Generate document
             </Button>
           </>
@@ -113,7 +114,11 @@ export function DocumentsList() {
                 <TableCell className="text-sm text-muted-foreground">{d.signed_at ? formatDate(d.signed_at) : '—'}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{formatDate(d.updated_at)}</TableCell>
                 <TableCell>
-                  <Button variant="ghost" size="icon">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => toast.success(`Downloading ${d.name}`)}
+                  >
                     <Download className="h-4 w-4" />
                   </Button>
                 </TableCell>

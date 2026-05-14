@@ -10,10 +10,12 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { api } from '@/lib/api'
 import type { Viewing } from '@/lib/types'
 import { formatDate, formatDateTime, initials } from '@/lib/utils'
+import { useQuickCreate } from '@/components/QuickCreate'
 
 export function ViewingsCalendar() {
   const [view, setView] = useState<'calendar' | 'list'>('calendar')
   const [weekOffset, setWeekOffset] = useState(0)
+  const openQuickCreate = useQuickCreate((s) => s.open)
 
   const query = useQuery({
     queryKey: ['viewings'],
@@ -31,7 +33,7 @@ export function ViewingsCalendar() {
         title="Viewings & Calendar"
         description={`${query.data?.count ?? 0} viewings`}
         actions={
-          <Button>
+          <Button onClick={() => openQuickCreate('viewing')}>
             <Plus className="mr-2 h-4 w-4" /> Schedule viewing
           </Button>
         }

@@ -19,8 +19,10 @@ import { Progress } from '@/components/ui/progress'
 import { api } from '@/lib/api'
 import type { MessageTemplate, Message, Campaign } from '@/lib/types'
 import { formatDateTime } from '@/lib/utils'
+import { useQuickCreate } from '@/components/QuickCreate'
 
 export function CommunicationsHub() {
+  const openQuickCreate = useQuickCreate((s) => s.open)
   const templates = useQuery({
     queryKey: ['templates'],
     queryFn: async () => {
@@ -53,7 +55,7 @@ export function CommunicationsHub() {
         title="Communications"
         description="Email, SMS, templates and outreach campaigns"
         actions={
-          <Button>
+          <Button onClick={() => openQuickCreate('message')}>
             <Send className="mr-2 h-4 w-4" /> Compose
           </Button>
         }

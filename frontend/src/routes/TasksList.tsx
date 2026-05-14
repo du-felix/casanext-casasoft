@@ -12,9 +12,11 @@ import { api } from '@/lib/api'
 import type { Task } from '@/lib/types'
 import { formatDateTime, initials } from '@/lib/utils'
 import { TASK_PRIORITY_TONE } from '@/lib/labels'
+import { useQuickCreate } from '@/components/QuickCreate'
 
 export function TasksList() {
   const [status, setStatus] = useState<'all' | 'open' | 'in_progress' | 'done'>('open')
+  const openQuickCreate = useQuickCreate((s) => s.open)
 
   const query = useQuery({
     queryKey: ['tasks', status],
@@ -34,7 +36,7 @@ export function TasksList() {
         title="Tasks"
         description="Follow-ups, reminders, and to-dos"
         actions={
-          <Button>
+          <Button onClick={() => openQuickCreate('task')}>
             <Plus className="mr-2 h-4 w-4" /> New task
           </Button>
         }
