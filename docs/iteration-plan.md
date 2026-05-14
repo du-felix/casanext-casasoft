@@ -12,14 +12,14 @@ Tracking what's done and what's next. Updated by each iteration loop.
 - Property detail (gallery, all data, portal publications, activity)
 - Contacts list + detail (search profiles, activity, compliance)
 - Pipeline kanban (live data, grouped by stage)
+- Sidebar collapse + tooltip icons + mobile Sheet nav
 - Viewings (week calendar + list)
 - Communications hub (messages, templates, campaigns)
 - Documents, Tasks, Matching, Publication, Reports, Settings (10 tabs)
 
 ## Next up (prioritized)
 1. **Polish — visual diff pass**: review each page in browser, fix layout gaps and inconsistencies
-2. **Sidebar collapse + mobile nav**: shrink to icons; add Sheet-based mobile menu
-3. **Global search (Cmd-K)**: command palette searching properties + contacts + leads
+2. **Global search (Cmd-K)**: command palette searching properties + contacts + leads
 4. **Property create/edit form**: full multi-step form using react-hook-form + zod
 5. **Contact create/edit form + inline tag editor**
 6. **Map view for properties list** (Leaflet or MapLibre, OpenStreetMap tiles)
