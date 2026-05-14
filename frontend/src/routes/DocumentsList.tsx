@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Plus, Upload, FileText, FileCheck2, Download } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Upload, FileText, FileCheck2, Download, AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,8 @@ const KIND_LABELS: Record<string, string> = {
 
 export function DocumentsList() {
   const [kind, setKind] = useState<string>('all')
+  const fileInput = useRef<HTMLInputElement>(null)
+  const qc = useQueryClient()
 
   const query = useQuery({
     queryKey: ['documents', kind],
@@ -38,6 +40,26 @@ export function DocumentsList() {
     },
   })
 
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      form.append('name', file.name)
+      form.append('kind', 'other')
+      const res = await api.post<Document>('/documents/upload', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['documents'] })
+      toast.success('Document uploaded')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Upload failed')
+    },
+  })
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -45,11 +67,25 @@ export function DocumentsList() {
         description={`${query.data?.count ?? 0} files · exposés, contracts, protocols, certificates`}
         actions={
           <>
-            <Button variant="outline" onClick={() => toast('Upload dialog — drag files to upload')}>
-              <Upload className="mr-2 h-4 w-4" /> Upload
+            <input
+              ref={fileInput}
+              type="file"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) upload.mutate(f)
+                e.target.value = ''
+              }}
+            />
+            <Button
+              variant="outline"
+              disabled={upload.isPending}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Upload className="mr-2 h-4 w-4" /> {upload.isPending ? 'Uploading…' : 'Upload'}
             </Button>
-            <Button onClick={() => toast.success('Document generator opened')}>
-              <Plus className="mr-2 h-4 w-4" /> Generate document
+            <Button disabled title="WeasyPrint generation is not wired in this pass">
+              <AlertCircle className="mr-2 h-4 w-4" /> Generate (later)
             </Button>
           </>
         }

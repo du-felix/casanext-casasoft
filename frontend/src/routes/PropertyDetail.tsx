@@ -101,8 +101,14 @@ export function PropertyDetail() {
           >
             <Send className="mr-2 h-4 w-4" /> Send exposé
           </Button>
-          <Button size="sm" onClick={() => toast('Opening editor…')}>
-            <Edit className="mr-2 h-4 w-4" /> Edit
+          <Button
+            asChild
+            size="sm"
+            className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+          >
+            <Link to="/properties/$id/edit" params={{ id: String(p.id) }}>
+              <Edit className="mr-2 h-4 w-4" /> Edit
+            </Link>
           </Button>
         </div>
       </div>
@@ -317,13 +323,8 @@ export function PropertyDetail() {
                   )}
                 </div>
               ))}
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() => toast.success('Sync queued for all enabled portals')}
-              >
-                Manage portals
+              <Button asChild variant="outline" size="sm" className="w-full">
+                <Link to="/publication">Manage portals →</Link>
               </Button>
             </CardContent>
           </Card>

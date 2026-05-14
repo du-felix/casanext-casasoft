@@ -52,6 +52,7 @@ interface DashboardStats {
 import { formatCurrency, formatDateTime, initials } from '@/lib/utils'
 import { LEAD_STAGE_LABEL, PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, TASK_PRIORITY_TONE } from '@/lib/labels'
 import { useAuth } from '@/lib/auth'
+import { useReportPortals } from '@/lib/reports'
 
 const ACTIVITY_TREND = [
   { month: 'Jan', leads: 24, deals: 8 },
@@ -60,14 +61,6 @@ const ACTIVITY_TREND = [
   { month: 'Apr', leads: 41, deals: 14 },
   { month: 'May', leads: 52, deals: 18 },
   { month: 'Jun', leads: 47, deals: 16 },
-]
-
-const PORTAL_PERF = [
-  { portal: 'ImmoScout24', views: 4800, leads: 38 },
-  { portal: 'Homegate', views: 3950, leads: 31 },
-  { portal: 'Newhome', views: 1620, leads: 12 },
-  { portal: 'Comparis', views: 980, leads: 7 },
-  { portal: 'Website', views: 2400, leads: 22 },
 ]
 
 export function Dashboard() {
@@ -367,26 +360,13 @@ export function Dashboard() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Portal performance</CardTitle>
-            <CardDescription>Views and inquiries across listing portals (last 30 days)</CardDescription>
+            <CardTitle>Publications</CardTitle>
+            <CardDescription>
+              Real portal publications by status — view / lead counts will appear once portal sync is wired.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={PORTAL_PERF}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="portal" className="text-xs" />
-                <YAxis className="text-xs" />
-                <Tooltip
-                  contentStyle={{
-                    background: 'var(--popover)',
-                    border: '1px solid var(--border)',
-                    borderRadius: '6px',
-                  }}
-                />
-                <Bar dataKey="views" fill="oklch(0.56 0.21 285)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="leads" fill="oklch(0.696 0.17 162.48)" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <PortalPublicationsCard />
           </CardContent>
         </Card>
 
@@ -470,5 +450,49 @@ function KpiCard({
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+function PortalPublicationsCard() {
+  const { data, isLoading } = useReportPortals()
+  if (isLoading) return <div className="h-40 animate-pulse rounded-md bg-muted/30" />
+  if (!data || data.length === 0)
+    return (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        No portal publications yet. Publish a property to a portal to populate this card.
+      </p>
+    )
+  const max = Math.max(1, ...data.map((d) => d.active + d.queued + d.error))
+  return (
+    <div className="space-y-2">
+      {data.map((p) => (
+        <div key={p.portal} className="flex items-center gap-3">
+          <div className="w-24 truncate text-xs font-medium capitalize">{p.portal}</div>
+          <div className="flex h-3 flex-1 overflow-hidden rounded-full bg-muted">
+            <div
+              className="bg-emerald-500"
+              style={{ width: `${(p.active / max) * 100}%` }}
+              title={`Active: ${p.active}`}
+            />
+            <div
+              className="bg-amber-500"
+              style={{ width: `${(p.queued / max) * 100}%` }}
+              title={`Queued: ${p.queued}`}
+            />
+            <div
+              className="bg-rose-500"
+              style={{ width: `${(p.error / max) * 100}%` }}
+              title={`Error: ${p.error}`}
+            />
+          </div>
+          <div className="w-28 text-right text-xs tabular-nums text-muted-foreground">
+            {p.active} active · {p.queued + p.error > 0 ? `${p.queued + p.error} other` : 'OK'}
+          </div>
+        </div>
+      ))}
+      <div className="pt-2 text-[11px] text-muted-foreground">
+        View / lead metrics require portal sync — not shown until that adapter ships.
+      </div>
+    </div>
   )
 }

@@ -11,6 +11,7 @@ import { ForgotPasswordPage } from '@/routes/ForgotPassword'
 import { Dashboard } from '@/routes/Dashboard'
 import { PropertiesList } from '@/routes/PropertiesList'
 import { PropertyDetail } from '@/routes/PropertyDetail'
+import { PropertyEdit } from '@/routes/PropertyEdit'
 import { ContactsList } from '@/routes/ContactsList'
 import { ContactDetail } from '@/routes/ContactDetail'
 import { LeadsKanban } from '@/routes/LeadsKanban'
@@ -101,6 +102,12 @@ const propertyDetailRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/properties/$id',
   component: PropertyDetail,
+})
+
+const propertyEditRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/properties/$id/edit',
+  component: PropertyEdit,
 })
 
 const contactsRoute = createRoute({
@@ -220,6 +227,7 @@ export const routeTree = rootRoute.addChildren([
     aiHubRoute,
     propertiesRoute,
     propertyDetailRoute,
+    propertyEditRoute,
     smartListingRoute,
     contactsRoute,
     contactDetailRoute,

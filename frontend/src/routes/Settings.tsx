@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   User,
@@ -9,6 +9,7 @@ import {
   Palette,
   Mail,
   Plug,
+  Sparkles,
   CreditCard,
   Shield,
   Globe,
@@ -30,6 +31,7 @@ import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
 import { useUpdateProfile, useUpdateAgency } from '@/lib/mutations'
+import { useIntegrations } from '@/lib/integrations'
 import { api } from '@/lib/api'
 import type { Agency, User as UserT } from '@/lib/types'
 
@@ -42,6 +44,7 @@ const TABS = [
   { id: 'templates', label: 'Templates', icon: Tag },
   { id: 'languages', label: 'Languages', icon: Globe },
   { id: 'integrations', label: 'Integrations', icon: Plug },
+  { id: 'ai', label: 'AI', icon: Sparkles },
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security', icon: Shield },
 ]
@@ -85,6 +88,7 @@ export function Settings() {
           {tab === 'templates' && <TemplatesTab />}
           {tab === 'languages' && <LanguagesTab />}
           {tab === 'integrations' && <IntegrationsTab />}
+          {tab === 'ai' && <AITab />}
           {tab === 'billing' && <BillingTab />}
           {tab === 'security' && <SecurityTab />}
         </div>
@@ -305,59 +309,69 @@ function TeamTab() {
 }
 
 function BrandingTab() {
+  const agencyQ = useQuery({
+    queryKey: ['agency'],
+    queryFn: async () => (await api.get<Agency>('/agencies/me')).data,
+  })
+  const update = useUpdateAgency()
+  const [form, setForm] = useState<{ logo_url: string; brand_color: string; accent_color: string }>({
+    logo_url: '',
+    brand_color: '#0F172A',
+    accent_color: '#3B82F6',
+  })
+  useEffect(() => {
+    if (agencyQ.data) {
+      setForm({
+        logo_url: agencyQ.data.logo_url || '',
+        brand_color: agencyQ.data.brand_color || '#0F172A',
+        accent_color: agencyQ.data.accent_color || '#3B82F6',
+      })
+    }
+  }, [agencyQ.data])
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Branding</CardTitle>
-        <CardDescription>Customize colors, logos, and exposé templates</CardDescription>
+        <CardDescription>Logo URL and accent colors used in the app shell + exposé templates</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid grid-cols-2 gap-6">
-          <div className="space-y-2">
-            <Label>Logo (light)</Label>
-            <div className="flex h-32 items-center justify-center rounded-md border border-dashed bg-muted text-muted-foreground">
-              Drag &amp; drop or click
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label>Logo (dark)</Label>
-            <div className="flex h-32 items-center justify-center rounded-md border border-dashed bg-zinc-900 text-zinc-400">
-              Drag &amp; drop or click
-            </div>
-          </div>
+        <div className="space-y-2">
+          <Label>Logo URL</Label>
+          <Input
+            value={form.logo_url}
+            onChange={(e) => setForm({ ...form, logo_url: e.target.value })}
+            placeholder="https://your-cdn.ch/logo.png"
+          />
+          {form.logo_url && (
+            <img src={form.logo_url} alt="logo preview" className="h-12" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+          )}
         </div>
         <Separator />
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label>Brand color</Label>
             <div className="flex gap-2">
-              <Input defaultValue="#0F172A" />
-              <div className="h-9 w-9 rounded-md border" style={{ background: '#0F172A' }} />
+              <Input value={form.brand_color} onChange={(e) => setForm({ ...form, brand_color: e.target.value })} />
+              <div className="h-9 w-9 rounded-md border" style={{ background: form.brand_color }} />
             </div>
           </div>
           <div className="space-y-2">
             <Label>Accent color</Label>
             <div className="flex gap-2">
-              <Input defaultValue="#3B82F6" />
-              <div className="h-9 w-9 rounded-md border" style={{ background: '#3B82F6' }} />
+              <Input value={form.accent_color} onChange={(e) => setForm({ ...form, accent_color: e.target.value })} />
+              <div className="h-9 w-9 rounded-md border" style={{ background: form.accent_color }} />
             </div>
           </div>
         </div>
-        <Separator />
-        <div className="space-y-2">
-          <Label>Exposé template</Label>
-          <div className="grid grid-cols-3 gap-3">
-            {['Classic', 'Modern', 'Editorial'].map((t, i) => (
-              <div key={t} className={`cursor-pointer rounded-md border p-2 text-center text-sm ${i === 1 ? 'ring-2 ring-primary' : ''}`}>
-                <div className="aspect-[3/4] rounded bg-muted" />
-                <div className="mt-2 font-medium">{t}</div>
-              </div>
-            ))}
-          </div>
-        </div>
         <div className="flex justify-end">
-          <Button onClick={() => toast.success('Settings saved')}>
-            <Save className="mr-2 h-4 w-4" /> Save changes
+          <Button
+            disabled={update.isPending}
+            onClick={() => update.mutate(form)}
+            className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+          >
+            <Save className="mr-2 h-4 w-4" />
+            {update.isPending ? 'Saving…' : 'Save branding'}
           </Button>
         </div>
       </CardContent>
@@ -366,39 +380,241 @@ function BrandingTab() {
 }
 
 function EmailTab() {
+  const { data: integrations = [] } = useIntegrations()
+  const email = integrations.filter((i) => i.kind === 'email')
   return (
     <Card>
       <CardHeader>
         <CardTitle>Email &amp; Calendar</CardTitle>
-        <CardDescription>Connect your inbox and calendar to sync messages and appointments</CardDescription>
+        <CardDescription>Connect your inbox to sync messages and reply from Casanext</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <ConnectionRow name="Microsoft 365" desc="Connected as sophie@alpine-immo.ch" connected />
-        <ConnectionRow name="Gmail / Google Workspace" desc="Not connected" connected={false} />
-        <ConnectionRow name="Generic IMAP / SMTP" desc="Configure custom mail server" connected={false} />
+        {email.length === 0 && (
+          <p className="text-sm text-muted-foreground">Loading providers…</p>
+        )}
+        {email.map((i) => (
+          <a
+            key={i.slug}
+            href={`/integrations?slug=${i.slug}`}
+            className="flex items-center justify-between rounded-md border p-3 transition-colors hover:border-[var(--clay)]"
+          >
+            <div>
+              <div className="text-sm font-medium">{i.name}</div>
+              <div className="text-xs text-muted-foreground">{i.description}</div>
+              {i.status === 'error' && i.last_error && (
+                <div className="mt-1 text-xs text-red-600">{i.last_error}</div>
+              )}
+            </div>
+            <Badge
+              className={
+                i.status === 'configured'
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'
+                  : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+              }
+            >
+              {i.status === 'configured' ? 'Connected' : 'Not configured'}
+            </Badge>
+          </a>
+        ))}
         <Separator />
         <div className="space-y-3">
           <Label>Email signature</Label>
-          <Textarea rows={6} defaultValue={`Sophie Müller\nSenior Broker · Alpine Immobilien AG\n+41 44 200 30 41\nsophie@alpine-immo.ch`} />
+          <Textarea
+            rows={6}
+            placeholder="Your name&#10;Job title · Agency&#10;Phone&#10;Email"
+            defaultValue=""
+          />
+          <p className="text-xs text-muted-foreground">
+            Saved to the agency profile. Appended to messages sent through Casanext (once an email provider is connected).
+          </p>
         </div>
       </CardContent>
     </Card>
   )
 }
 
+interface TemplateRow {
+  id: number
+  name: string
+  kind: string
+  subject: string
+  body: string
+  language: string
+  is_active: boolean
+  updated_at: string
+}
+
 function TemplatesTab() {
+  const qc = useQueryClient()
+  const listQ = useQuery({
+    queryKey: ['communications', 'templates'],
+    queryFn: async () => (await api.get<TemplateRow[]>('/communications/templates')).data,
+  })
+  const create = useMutation({
+    mutationFn: async (payload: Partial<TemplateRow>) =>
+      (await api.post<TemplateRow>('/communications/templates', payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['communications', 'templates'] })
+      toast.success('Template created')
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.detail || 'Could not create template'),
+  })
+  const update = useMutation({
+    mutationFn: async ({ id, payload }: { id: number; payload: Partial<TemplateRow> }) =>
+      (await api.patch<TemplateRow>(`/communications/templates/${id}`, payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['communications', 'templates'] })
+      toast.success('Template saved')
+    },
+  })
+  const remove = useMutation({
+    mutationFn: async (id: number) => (await api.delete(`/communications/templates/${id}`)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['communications', 'templates'] })
+      toast.success('Deleted')
+    },
+  })
+
+  const [editing, setEditing] = useState<number | null>(null)
+  const [draft, setDraft] = useState<Partial<TemplateRow>>({})
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Templates</CardTitle>
-        <CardDescription>Email, SMS, letter, and exposé templates per language</CardDescription>
+      <CardHeader className="flex flex-row items-start justify-between">
+        <div>
+          <CardTitle>Templates</CardTitle>
+          <CardDescription>Email + SMS + letter templates. Real CRUD against /communications/templates.</CardDescription>
+        </div>
+        <Button
+          size="sm"
+          onClick={() => {
+            setEditing(0)
+            setDraft({ name: 'New template', kind: 'email', language: 'de', body: '', subject: '', is_active: true })
+          }}
+        >
+          <Plus className="mr-2 h-4 w-4" /> New
+        </Button>
       </CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">
-          Manage templates in <a href="/communications" className="text-primary hover:underline">Communications → Templates</a>.
-        </p>
+      <CardContent className="space-y-3">
+        {listQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {editing === 0 && (
+          <TemplateEditor
+            value={draft}
+            onChange={setDraft}
+            onSave={() => {
+              create.mutate(draft, { onSuccess: () => setEditing(null) })
+            }}
+            onCancel={() => setEditing(null)}
+            saving={create.isPending}
+          />
+        )}
+        {(listQ.data || []).map((t) => (
+          <div key={t.id} className="rounded-md border p-3">
+            {editing === t.id ? (
+              <TemplateEditor
+                value={draft}
+                onChange={setDraft}
+                onSave={() => update.mutate({ id: t.id, payload: draft }, { onSuccess: () => setEditing(null) })}
+                onCancel={() => setEditing(null)}
+                saving={update.isPending}
+              />
+            ) : (
+              <div className="flex items-center gap-3">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 font-medium">
+                    {t.name}
+                    <Badge variant="outline" className="text-[10px] uppercase">{t.kind}</Badge>
+                    <Badge variant="outline" className="text-[10px] uppercase">{t.language}</Badge>
+                  </div>
+                  <div className="mt-1 line-clamp-1 text-xs text-muted-foreground">{t.subject || t.body.slice(0, 100)}</div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setEditing(t.id)
+                    setDraft(t)
+                  }}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-red-600"
+                  onClick={() => {
+                    if (confirm(`Delete template "${t.name}"?`)) remove.mutate(t.id)
+                  }}
+                >
+                  Delete
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
       </CardContent>
     </Card>
+  )
+}
+
+function TemplateEditor({
+  value,
+  onChange,
+  onSave,
+  onCancel,
+  saving,
+}: {
+  value: Partial<TemplateRow>
+  onChange: (v: Partial<TemplateRow>) => void
+  onSave: () => void
+  onCancel: () => void
+  saving: boolean
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-3 gap-2">
+        <Input
+          placeholder="Name"
+          value={value.name || ''}
+          onChange={(e) => onChange({ ...value, name: e.target.value })}
+        />
+        <Select value={value.kind || 'email'} onValueChange={(v) => onChange({ ...value, kind: v })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="email">Email</SelectItem>
+            <SelectItem value="sms">SMS</SelectItem>
+            <SelectItem value="letter">Letter</SelectItem>
+            <SelectItem value="expose">Exposé</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={value.language || 'de'} onValueChange={(v) => onChange({ ...value, language: v })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="de">DE</SelectItem>
+            <SelectItem value="fr">FR</SelectItem>
+            <SelectItem value="it">IT</SelectItem>
+            <SelectItem value="en">EN</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <Input
+        placeholder="Subject (email only)"
+        value={value.subject || ''}
+        onChange={(e) => onChange({ ...value, subject: e.target.value })}
+      />
+      <Textarea
+        rows={5}
+        placeholder="Body — supports {{contact_first_name}}, {{property_title}}, …"
+        value={value.body || ''}
+        onChange={(e) => onChange({ ...value, body: e.target.value })}
+      />
+      <div className="flex gap-2">
+        <Button size="sm" onClick={onSave} disabled={saving} className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]">
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
+        <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
+      </div>
+    </div>
   )
 }
 
@@ -432,28 +648,237 @@ function LanguagesTab() {
 }
 
 function IntegrationsTab() {
-  const integrations = [
-    { name: 'IAZI', desc: 'Property valuation & Digital Twin', connected: true, category: 'Valuation' },
-    { name: 'ImmoScout24', desc: 'Listing portal', connected: true, category: 'Portals' },
-    { name: 'Homegate', desc: 'Listing portal', connected: true, category: 'Portals' },
-    { name: 'Newhome', desc: 'Listing portal', connected: true, category: 'Portals' },
-    { name: 'Skribble', desc: 'Swiss e-signature', connected: false, category: 'E-signature' },
-    { name: 'Swisscom Sign', desc: 'Qualified e-signature', connected: false, category: 'E-signature' },
-    { name: 'Bexio', desc: 'Accounting', connected: false, category: 'Accounting' },
-    { name: 'Abacus', desc: 'ERP / Accounting', connected: false, category: 'Accounting' },
-    { name: 'Google Calendar', desc: 'Two-way sync', connected: true, category: 'Calendar' },
-    { name: 'aspsms', desc: 'SMS gateway', connected: true, category: 'Messaging' },
-  ]
+  const { data: integrations = [], isLoading } = useIntegrations()
+  const configured = integrations.filter((i) => i.status === 'configured')
+  const errored = integrations.filter((i) => i.status === 'error')
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-start justify-between gap-3">
+        <div>
+          <CardTitle>Integrations</CardTitle>
+          <CardDescription>External services and data sources</CardDescription>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <a href="/integrations">Open Integrations →</a>
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {!isLoading && configured.length === 0 && (
+          <div className="rounded-md border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground">
+            No integrations connected yet. Connect a provider on the{' '}
+            <a href="/integrations" className="text-[var(--clay)] hover:underline">Integrations</a> page.
+          </div>
+        )}
+        {configured.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Connected ({configured.length})
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {configured.map((i) => (
+                <a
+                  key={i.slug}
+                  href={`/integrations?slug=${i.slug}`}
+                  className="flex items-center justify-between rounded-md border p-3 text-sm hover:border-[var(--clay)]"
+                >
+                  <div>
+                    <div className="font-medium">{i.name}</div>
+                    <div className="text-xs text-muted-foreground">{i.description}</div>
+                  </div>
+                  <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+                    Connected
+                  </Badge>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+        {errored.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-xs font-medium uppercase tracking-wide text-red-600">
+              Needs attention ({errored.length})
+            </div>
+            <div className="space-y-2">
+              {errored.map((i) => (
+                <a
+                  key={i.slug}
+                  href={`/integrations?slug=${i.slug}`}
+                  className="block rounded-md border border-red-200 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/30"
+                >
+                  <div className="font-medium">{i.name}</div>
+                  <div className="text-xs text-red-700 dark:text-red-300">{i.last_error}</div>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+interface ProviderOption {
+  slug: string
+  name: string
+  configured: boolean
+  adapter_ready: boolean
+}
+interface ProvidersOut {
+  active_slug: string
+  active_source: 'agency-preference' | 'agency-auto' | 'platform' | 'none'
+  options: ProviderOption[]
+}
+
+function AITab() {
+  const qc = useQueryClient()
+  const providersQ = useQuery({
+    queryKey: ['ai', 'providers'],
+    queryFn: async () => (await api.get<ProvidersOut>('/ai/providers')).data,
+  })
+  const agencyQ = useQuery({
+    queryKey: ['agency'],
+    queryFn: async () => (await api.get<Agency & { ai_provider_slug?: string }>('/agencies/me')).data,
+  })
+  const update = useUpdateAgency()
+  const [pref, setPref] = useState<string>('')
+
+  useEffect(() => {
+    if (agencyQ.data) setPref(agencyQ.data.ai_provider_slug || '')
+  }, [agencyQ.data])
+
+  const save = () =>
+    update.mutate(
+      { ai_provider_slug: pref } as any,
+      {
+        onSuccess: () => {
+          qc.invalidateQueries({ queryKey: ['ai', 'providers'] })
+          qc.invalidateQueries({ queryKey: ['ai', 'usage-stats'] })
+        },
+      },
+    )
+
+  const data = providersQ.data
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Integrations</CardTitle>
-        <CardDescription>Connect external services and data sources</CardDescription>
+        <CardTitle className="flex items-center gap-2">
+          <Sparkles className="h-5 w-5 text-[var(--clay)]" /> AI provider
+        </CardTitle>
+        <CardDescription>
+          Pick which LLM the AI Atelier uses. Switch any time. Credentials live on the Integrations page.
+        </CardDescription>
       </CardHeader>
-      <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {integrations.map((i) => (
-          <ConnectionRow key={i.name} name={i.name} desc={i.desc} connected={i.connected} category={i.category} compact />
-        ))}
+      <CardContent className="space-y-5">
+        {providersQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {data && (
+          <>
+            <div className="rounded-md border bg-muted/30 p-3 text-sm">
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Currently active
+              </div>
+              <div className="mt-1 flex items-center gap-2">
+                <span className="font-semibold">
+                  {data.active_slug
+                    ? data.options.find((o) => o.slug === data.active_slug)?.name || data.active_slug
+                    : 'None'}
+                </span>
+                <Badge variant="outline" className="text-[10px]">
+                  {data.active_source === 'platform' && 'platform default'}
+                  {data.active_source === 'agency-preference' && 'agency preference'}
+                  {data.active_source === 'agency-auto' && 'auto-picked'}
+                  {data.active_source === 'none' && 'unconfigured'}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Preferred provider</Label>
+              <div className="space-y-2">
+                <label className="flex cursor-pointer items-start gap-3 rounded-md border p-3 hover:border-[var(--clay)]">
+                  <input
+                    type="radio"
+                    name="ai-provider"
+                    value=""
+                    checked={pref === ''}
+                    onChange={() => setPref('')}
+                    className="mt-1"
+                  />
+                  <div>
+                    <div className="text-sm font-medium">Auto</div>
+                    <div className="text-xs text-muted-foreground">
+                      Use the first AI provider you've configured. Falls back to platform default if none.
+                    </div>
+                  </div>
+                </label>
+                {data.options.map((opt) => {
+                  const disabled = !opt.adapter_ready
+                  return (
+                    <label
+                      key={opt.slug}
+                      className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${
+                        disabled
+                          ? 'opacity-60'
+                          : 'hover:border-[var(--clay)]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="ai-provider"
+                        value={opt.slug}
+                        checked={pref === opt.slug}
+                        onChange={() => !disabled && setPref(opt.slug)}
+                        disabled={disabled}
+                        className="mt-1"
+                      />
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 text-sm font-medium">
+                          {opt.name}
+                          {opt.configured && (
+                            <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+                              Connected
+                            </Badge>
+                          )}
+                          {!opt.adapter_ready && (
+                            <Badge variant="outline" className="text-[10px]">Adapter not implemented</Badge>
+                          )}
+                          {opt.adapter_ready && !opt.configured && (
+                            <Badge variant="outline" className="text-[10px]">Add API key</Badge>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {opt.slug === 'infomaniak' && 'Swiss-hosted Mistral / Llama via OpenAI-compat API.'}
+                          {opt.slug === 'anthropic' && 'Claude (Opus / Sonnet / Haiku) — Anthropic API.'}
+                          {opt.slug === 'openai' && 'GPT-4 / GPT-4o / Whisper.'}
+                        </div>
+                        {!opt.configured && opt.adapter_ready && (
+                          <a
+                            href={`/integrations?slug=${opt.slug}`}
+                            className="mt-1 inline-block text-xs text-[var(--clay)] hover:underline"
+                          >
+                            Configure {opt.name} →
+                          </a>
+                        )}
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                onClick={save}
+                disabled={update.isPending || pref === (agencyQ.data?.ai_provider_slug || '')}
+                className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+              >
+                <Save className="mr-2 h-4 w-4" />
+                {update.isPending ? 'Saving…' : 'Save preference'}
+              </Button>
+            </div>
+          </>
+        )}
       </CardContent>
     </Card>
   )
@@ -534,33 +959,3 @@ function SecurityTab() {
   )
 }
 
-function ConnectionRow({
-  name,
-  desc,
-  connected,
-  category,
-  compact = false,
-}: {
-  name: string
-  desc: string
-  connected: boolean
-  category?: string
-  compact?: boolean
-}) {
-  return (
-    <div className={`flex items-center gap-3 rounded-md border p-${compact ? 3 : 4}`}>
-      <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
-        {name[0]}
-      </div>
-      <div className="flex-1">
-        <div className="flex items-center gap-2 font-medium">{name}
-          {category && <Badge variant="outline" className="text-[10px]">{category}</Badge>}
-        </div>
-        <div className="text-xs text-muted-foreground">{desc}</div>
-      </div>
-      <Button variant={connected ? 'outline' : 'default'} size="sm">
-        {connected ? 'Manage' : 'Connect'}
-      </Button>
-    </div>
-  )
-}

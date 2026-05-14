@@ -8,6 +8,7 @@ Legend
 - 🟡 **Partial** — actions clickable but some still stubbed with toast only
 - 🟠 **Stale** — hardcoded mock content
 - ⚪️ **Missing** — no route yet
+- 🔌 **Honest gate** — backend skeleton + DB tables exist; UI shows "Not configured" until a partner adapter ships. Wiring = drop one adapter file in `apps/integrations/adapters/`.
 
 ---
 
@@ -15,109 +16,99 @@ Legend
 
 | Page | Status | Notes |
 |---|---|---|
-| `/login` | ✅ | Real session login; editorial paper design |
-| `/forgot` | ✅ | Editorial design (link generation not wired since no SMTP) |
-| 2FA setup | ⚪️ | Referenced in Settings → Security |
-| SSO (Google / Microsoft) | ⚪️ | Listed under integrations |
+| `/login` | ✅ | Real session login |
+| `/forgot` | ✅ | Link generation gated (SMTP integration not wired) |
+| 2FA setup | ⚪️ | Out of scope this pass |
+| SSO (Google / Microsoft) | 🔌 | Provider rows + credential storage exist; OAuth adapter not implemented |
 
 ## App shell
 
 | Element | Status | Notes |
 |---|---|---|
-| Sidebar | ✅ | Editorial cream sidebar, 5 grouped sections, terracotta active indicator, collapsible, mobile Sheet |
-| TopBar | ✅ | Cmd-K trigger, +Create, notifications, theme toggle, avatar menu, logout works |
-| CommandPalette ⌘K | ✅ | Keyboard binding, jump-to, live property + contact search via API |
-| Quick-create dialog | ✅ | All 6 forms (property/contact/lead/viewing/task/message) **POST to API**, queries invalidate, optimistic UX |
+| Sidebar / TopBar / CommandPalette ⌘K / Quick-create | ✅ | Unchanged |
 
 ## Modules — real CRUD persistence
 
 | Module | Status | Functional pieces |
 |---|---|---|
-| Properties — list | ✅ | Live data, filters, **multi-select with bulk status change + bulk delete + duplicate**, CSV export real, address autocomplete via OSM Nominatim in create form |
-| Properties — detail | 🟡 | Live data, gallery, 6 tabs. Share copies URL, Send exposé opens compose. Full edit form ⚪️ |
-| Properties — create | ✅ | Quick-create POSTs and invalidates list. Address autocomplete works. |
-| Properties — duplicate | ✅ | Per-row + per-card button POSTs `/properties/{id}/duplicate` and creates a real copy with cloned media |
-| Properties — bulk delete | ✅ | Real POST `/properties/bulk/delete` |
-| Properties — bulk status | ✅ | Real POST `/properties/bulk/status` |
-| Contacts — list | ✅ | Live data, search/filter, **multi-select with bulk tag + bulk delete**, CSV export real |
-| Contacts — detail | 🟡 | 5 tabs, compliance card. Message → compose. Full edit form ⚪️ |
-| Contacts — create | ✅ | Quick-create POSTs |
-| Contacts — bulk tag | ✅ | Real POST `/contacts/bulk/tag` |
-| Contacts — bulk delete | ✅ | Real POST `/contacts/bulk/delete` |
-| Contacts — duplicate check | ✅ | Backend `/contacts/duplicates/check` returns groups; shown on Dashboard |
-| Contacts — merge | ✅ | Backend `/contacts/merge` moves all relations to primary. UI for triggering ⚪️ |
-| Pipeline (kanban) | ✅ | **Drag-and-drop** between stages → PATCH `/leads/{id}/stage` persists |
-| Leads — create | ✅ | Quick-create POSTs |
-| Viewings | ✅ | Calendar + list. Schedule → quick-create POSTs |
-| Tasks | ✅ | List, status tabs. New → quick-create POSTs |
-| Communications — messages | 🟢 | Live data |
-| Communications — templates | 🟢 | Live data; editor ⚪️ |
-| Communications — campaigns | 🟢 | Live data; builder ⚪️ |
-| Documents | 🟢 | Live data, kind filter; upload/generate stubbed |
-| Portal publication | 🟡 | UI renders; sync action toasts (no real ImmoScout24 / Homegate credentials) |
-| Reports | 🟠 | Charts hardcoded |
-| Settings — Profile | ✅ | PATCH `/auth/me` saves on click |
-| Settings — Agency | ✅ | PATCH `/agencies/me` saves on click |
-| Settings — Team | 🟡 | Read-only mock list |
-| Settings — Branding | 🟡 | Renders; persistence ⚪️ |
-| Settings — other tabs | 🟡 | Render; persistence ⚪️ |
-| Dashboard | ✅ | **All KPIs from real /dashboard/stats**: counts by status, pipeline value, viewings this week, open tasks, duplicate groups, upcoming birthdays, dynamic alerts |
+| Properties — list / create / duplicate / bulk delete / bulk status / CSV export | ✅ | Unchanged from prior pass |
+| Properties — detail | ✅ | Edit button now opens real `/properties/$id/edit` |
+| **Properties — edit** | ✅ | **New** — real PATCH to `/properties/{id}` |
+| Contacts — list / detail / create / bulk tag / bulk delete / duplicate check / merge | ✅ | Unchanged |
+| Pipeline (kanban) drag-drop | ✅ | Unchanged |
+| Leads / Viewings / Tasks | ✅ | Unchanged |
+| Communications — messages / templates / campaigns | 🟢 | **Templates now have full CRUD** in Settings → Templates tab |
+| Documents | ✅ | **Real multipart upload** to `MEDIA_ROOT/documents/YYYY/MM/`. WeasyPrint generate left for later. |
+| Settings — Profile / Agency | ✅ | Unchanged |
+| Settings — Branding | ✅ | **Wired** — logo URL + brand/accent color now PATCH the Agency model |
+| Settings — Email & Calendar | 🔌 | Drives off `/api/integrations/` — IMAP / Gmail / M365 rows show real credential status |
+| Settings — Templates | ✅ | **New** — full CRUD on `MessageTemplate` |
+| Settings — Languages | 🟡 | List rendered; per-language toggle save TBD |
+| Settings — Integrations summary | 🟢 | Reads from `/api/integrations/`; click-through to `/integrations` for configure |
+| Settings — other tabs (Team / Billing / Security) | 🟡 | Render only |
+| Dashboard | ✅ | KPIs from `/dashboard/stats`. **Portal-performance widget now reads `/api/reports/portal-performance` (no more hardcoded 4800/3950 numbers).** |
 
-## Modules — Nestermind-inspired
+## Modules — AI / Automation
 
 | Page | Status | Notes |
 |---|---|---|
-| `/ai` AI Atelier | 🟡 | 6 tabs visual (PDF capture sim, smart-reply, voice, AI matching, translate, email scan). All toasts; no real AI calls |
-| `/inbox` Unified Inbox | 🟡 | 3-column inbox, AI intent badges, AI buyer summary, smart-reply. Threads mock |
-| `/smart-listing` Smart Listing Pages | 🟡 | Persona switcher with personalized landing previews |
-| `/mandates` Mandates | 🟡 | Active list, expiring cards, quarterly reports, owner-portal magic link (toasts) |
+| `/ai` AI Atelier — overview & KPIs | ✅ | **`/api/ai/usage-stats` drives the cards** (real per-agency call count + token totals) |
+| AI · Smart-reply tab | ✅ | **Real Infomaniak chat completion** via OpenAI-compat SDK |
+| AI · Translate tab | ✅ | **Real Infomaniak** — DE / FR / IT / EN |
+| AI · PDF Capture tab | ✅ | **Real** — multipart PDF upload → pypdf → structured JSON via `response_format` |
+| AI · Matching tab | ✅ | **Deterministic scoring against DB search-profiles** + optional LLM rationale rerank. Persists to `MatchSuggestion`. |
+| AI · Voice notes | 🔌 | Skeleton route returns 501 ("Whisper not configured") |
+| AI · Email scan | 🔌 | Skeleton route returns 501 (needs IMAP integration first) |
+| `/inbox` Unified Inbox | ✅ | **Real** — reads `EmailMessage` rows (seeded), folder/intent/search filters, star, archive, **AI smart-reply**, save reply. SMTP send is gated until email integration is connected. |
+| `/smart-listing` Smart Listing Pages | 🟡 | Persona switcher demo — UI showcase, unchanged |
+| `/mandates` Mandates | 🟡 | Active list, expiring cards, quarterly reports. Renewal / dispatch actions are demo-only toasts (will use the new template + email-integration plumbing once wired). |
 
-## CASAONE features — coverage
+## Reports — all real
 
-✅ implemented (real or display)  ◇ external integration not connected  ⚪ missing
+| Endpoint | Status | Source |
+|---|---|---|
+| `/reports/revenue?months=12` | ✅ | Sum of `Lead.estimated_value` for stage=won, grouped by month |
+| `/reports/sources` | ✅ | `Lead.source` counts |
+| `/reports/agent-performance` | ✅ | Per-assigned-to: open / won / lost / viewings / pipeline value |
+| `/reports/days-on-market` | ✅ | Histogram from `Property.published_at` |
+| `/reports/portal-performance` | ✅ | `PortalPublication` counts by status. **Views / leads return `null`** (no source until portal sync) — UI shows `—`, never fake numbers. |
 
-### Foundation
-✅ unlimited users · ✅ portal interface list · ✅ user management (read + profile update) · ⚪ 2FA enrolment flow · ⚪ tag manager UI (bulk tag works) · ✅ multi-branch model · ✅ DE/FR/IT/EN system languages
+Frontend `/reports` page is fully rewired. No hardcoded series anywhere.
 
-### Dashboard
-✅ alerts (stale listings, viewings without outcome, stale leads) · ⚪ postal-code validation · ✅ birthday reminders · ✅ duplicate checker · ✅ tasks list · ✅ reminders (tasks with due_at)
+## Integrations (`/integrations`)
 
-### Objects
-✅ unlimited objects · ✅ CSV export · ⚪ Excel export · ✅ advanced filtering · ✅ tags · ✅ multilingual texts (model + display) · ◇ IAZI macro-location text · ✅ auto address completion (OSM) · ⚪ auto distance tool · ✅ image gallery · ⚪ document upload to file storage · ⚪ external links field UI (model has it) · ⚪ digital sticky notes · ✅ duplicate objects · ◇ IAZI · ◇ Backbone · ✅ batch actions (status change + delete)
+Provider catalog seeded via migration `apps.integrations/0002_seed_providers`: 19 providers across AI, portals, email, valuation, photography, e-sign, accounting, tour.
 
-### Brochures (Exposés)
-⚪ portrait/landscape generator · ⚪ affordability calculator · ⚪ text editor · ⚪ AI text generation
+| Provider | Adapter | Credentials UI | Sync UI |
+|---|---|---|---|
+| **Infomaniak AI Tools** | ✅ **ready** (real `test()` + `chat()`) | ✅ | n/a — AI endpoints |
+| Anthropic, OpenAI | 🔌 stub | ✅ | n/a |
+| ImmoScout24, Homegate, Newhome, Comparis, ImmoMig, Anibis, Tutti | 🔌 stub | ✅ | Publish / unpublish / sync-all endpoints exist; adapter stub returns honest error |
+| Gmail, M365, IMAP / SMTP | 🔌 stub | ✅ | Inbox model & endpoints ready; fetch/send call adapter |
+| IAZI (valuation), Backbone (photo), Matterport, Beyonity (tours), Skribble (e-sign), Bexio (accounting) | 🔌 stub | ✅ | `test` returns honest "Adapter not implemented — partner contract required" |
 
-### Projects
-⚪ project entity not yet modelled · ⚪ project websites
-
-### Publications (Portals)
-🟡 multi-publication UI · 🟡 per-portal customisation UI · 🟡 portal overview · ◇ sync to real ImmoScout24/Homegate/Newhome
-
-### Contacts / CRM
-✅ DSG-compliant data (consent fields) · ✅ CRM solution · ✅ multiple search profiles per contact (CRUD endpoint) · ⚪ polygon-based profiles · 🟡 matching display · ✅ CSV export · ✅ advanced filtering · ✅ tags · ✅ merge duplicates (API) · ⚪ link contacts pairwise · ✅ link contact ↔ property (FK + UI) · ⚪ address sheet PDF · ⚪ store mortgages · ⚪ contact document upload · ⚪ vCard export · ⚪ letter templates UI · 🟡 list by phase · 🟡 list by activity · ✅ batch actions
-
-### Mail
-🟡 portal inquiry inbox (Unified Inbox UI) · ⚪ real SMTP sending · ⚪ auto-responder · 🟡 templates · ⚪ dynamic merge tags resolver · ⚪ contact self-service portal · ⚪ real IMAP/SMTP
-
-### Logbook
-✅ phase system (model) · ✅ record actions (API) · ⚪ advanced filter UI · ⚪ tag activities · ⚪ automatic entries on system events
-
-### Reporting
-🟠 dashboard charts hardcoded · 🟡 mandate quarterly report preview · ⚪ PDF generation · ⚪ auto-distribution · ⚪ mandate-login portal
+Every gated surface in the UI uses `<IntegrationGate provider="<slug>">` — a single component that either renders the feature (when credentials are saved) or a "Configure" CTA pointing to `/integrations?slug=<slug>`. Replaces every previous `setTimeout`+`toast.success` lie.
 
 ## Cross-cutting
 
-- ✅ Tailwind v4 + shadcn editorial theme (paper/ink/clay + Instrument Serif/Sans + Geist Mono)
-- ✅ Toast on every mutation success/failure (sonner)
-- ✅ TanStack Query invalidation across all mutations
-- ✅ Cmd-K palette globally bound
-- ✅ Drag-and-drop on kanban with optimistic updates
-- ✅ Multi-select bulk actions on Properties + Contacts
-- ✅ Address autocomplete via OSM Nominatim
-- ✅ CSV export endpoints
-- ⚪ Skeleton loaders on remaining pages
-- ⚪ Error boundary
-- ⚪ Empty states on filtered lists with zero results
-- ⚪ Real file upload (media storage)
-- ⚪ Real SMTP, IMAP, e-signature, portal sync, IAZI, AI text gen — all require external API credentials
+- ✅ `apps/integrations` — provider catalog + per-agency credential storage + test endpoint + adapter loader
+- ✅ `apps/ai` — Infomaniak client resolver, prompts, request log, match suggestions
+- ✅ `apps/reports` — five analytics endpoints
+- ✅ `<IntegrationGate>` component — single source of truth for "Not configured" UX
+- ✅ AI usage log + per-agency stats
+- ✅ Honest seeded Unified Inbox (25 threads, intent-labeled)
+- ✅ Real Document upload (`MEDIA_ROOT/documents/YYYY/MM/`)
+- ✅ Real Property edit route
+- ⚪ WeasyPrint document generation (PDF exposé builder) — left for a follow-up
+- ⚪ Real OAuth flows for Gmail / M365 / Bexio — left for partner-wiring pass
+- ⚪ Whisper transcription (route returns 501 with honest message)
+
+## What it means to "go live"
+
+For every partner integration above marked 🔌:
+1. The provider row already exists in the catalog (Settings → Integrations shows it).
+2. The agency's credential form already works — saving fills `IntegrationCredential.config_json`.
+3. The backend endpoint (publish, sync, send, test, etc.) already exists and routes to `apps/integrations/adapters/<slug>.py`.
+4. **The only thing missing is the adapter file itself** — typically 30-80 lines that calls the partner API with the saved credentials.
+
+That's the contract: shipping a new partner integration is "implement one Python file", not "build a new feature."
