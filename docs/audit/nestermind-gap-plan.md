@@ -9,6 +9,12 @@
 > SwissRETS portal-adapter finding — the ImmoScout24/Homegate/Newhome adapters
 > are buildable now against a public open-source spec, not blocked on a B2B
 > contract. Scope now = Nestermind parity **and** CASAONE Pro+ parity.
+>
+> **Revision 3 (2026-05-15):** added **Phase F — AI differentiation / moat**.
+> Phases A–E reach parity with the competition; Phase F is where Casanext goes
+> *past* them: AI that does the job (agentic copilot, buyer concierge) and data
+> moats they can't copy with a feature (seller-lead prediction, Swiss compliance
+> automation, an outcome-learning loop, multimodal listing creation).
 
 ## Context
 
@@ -47,9 +53,14 @@ researched the Swiss portal APIs. Two findings drive **Phase E**:
   features that neither the current build nor Phases A–D touch. Phase E closes CASAONE
   Pro+ parity.
 
-Outcome: Casanext reaches feature parity with Nestermind's public marketing surface AND
+Outcome: Phases A–E reach feature parity with Nestermind's public marketing surface AND
 CASAONE Pro+, with the same honesty contract (real, or skeleton+gate — never a lying
-button).
+button). **Phase F moves past parity** — the strategic insight is that the competitors
+shipped AI *features* (a smart-reply button, a match score); the leap is (1) AI that
+*does the job* autonomously behind a human approval queue, and (2) **data moats** that
+can't be copied by adding a feature. Phase F is explicitly the differentiation layer and
+should be sequenced for its flagship items (F1, F3) to interleave early as the demo
+"wow," with the moats (F2, F4, F5) as the longer strategic bets.
 
 ---
 
@@ -393,6 +404,151 @@ only. Not implementable. Documented here so it isn't re-investigated.
 
 ---
 
+## Phase F — AI differentiation / moat (beyond parity)
+
+Phases A–E catch up. Phase F is where Casanext wins. Two principles, both extensions of
+decisions already locked:
+
+- **AI does the job, humans approve.** The A3 "draft-only, opt-in auto-send" safety rule
+  generalizes into a single **approval queue**: the agent proposes, a human approves,
+  then the *existing* endpoint executes. Nothing in Phase F invents a new mutation path
+  or auto-acts without an explicit per-kind opt-in gated on the relevant integration
+  being live.
+- **Moats are data, not features.** F2/F4/F5 are defensible because they compound on the
+  agency's own data + public Swiss registries — a competitor can't close the gap by
+  adding a button. Where a data source is legally restricted in Switzerland we **do not
+  scrape it**; we honest-gate it as an adapter and treat the restriction as a compliance
+  feature, not a hidden limitation.
+
+All AI routes through `apps/ai/services.chat`; all external data via
+`apps/integrations/adapters/` with the `test()` contract; all gated UI via
+`<IntegrationGate>`; sync-for-demo with a documented Celery TODO seam — same as A–E.
+
+### F1. Agentic broker copilot ("AI chief-of-staff") — flagship
+The leap from "AI buttons" to "AI that runs the pipeline."
+- New app `apps/agent`:
+  - `AgentAction(agency, kind, status[proposed|approved|rejected|executed|failed],
+    target_type, target_id, payload_json, rationale, confidence, created_at,
+    decided_by, executed_at)`. Kinds: `draft_reply`, `schedule_viewing`,
+    `followup_stale_lead`, `request_missing_doc`, `reprice_suggestion`,
+    `owner_report_due`, `acquisition_outreach`.
+  - `apps/agent/runner.py:tick(agency)` — scans live state and emits *proposed* actions:
+    unanswered inbound `EmailMessage` (read, not replied, age > T) → `draft_reply`
+    (reuse A3 + `SMART_REPLY`); `Lead` in a non-terminal stage with no `ContactActivity`
+    > N days → `followup_stale_lead`; `Viewing` completed with no `outcome` → nudge;
+    active `Property` with 0 viewings in 21d and price above the F5 CMA band →
+    `reprice_suggestion`; `Mandate` (A4) expiring < 30d → `owner_report_due`. Each
+    proposal calls `apps/ai/services.chat` for the concrete artifact + a one-line
+    rationale + a confidence score.
+  - `POST /api/agent/run` (manual demo trigger) + management command `agent_tick
+    <agency>` (cron later — Celery TODO). `GET /api/agent/queue`,
+    `POST /api/agent/actions/{id}/approve|reject`. Approve routes to the **existing**
+    endpoint (reply → `communications reply`; schedule → `viewings` create; reprice →
+    PATCH property). Auto-execute is a per-kind opt-in, gated like A3 auto-send.
+- Frontend: new top-of-sidebar **"Copilot"** page — the approval inbox: one card per
+  proposed action with rationale, confidence, artifact preview, Approve / Edit & approve
+  / Reject. This is the primary demo surface.
+- Reuse: A3 autoresponder, B1 buyer profiles, A4 mandates, F5 CMA, every existing create
+  endpoint. The agent is a *proposer*, never a new code path.
+
+### F2. Seller-side lead prediction / mandate acquisition — the money moat
+Both competitors are buyer/listing-centric. Brokers' real pain is *winning the listing*.
+- New app `apps/acquisition`:
+  - `Prospect(agency, address, zip, owner_name?, signals_json, score,
+    status[new|contacted|meeting|won|lost], lead?, created_at)`.
+  - Signal adapters in `apps/integrations/adapters/` — **explicit about legality**:
+    - ✅ buildable now: cantonal/communal **building-permit publications** (many publish
+      open data / gazettes), ownership-duration + last-sale from the agency's own
+      historical `Property`/sold data, price-trend triggers from `apps/reports` + public
+      indices, public company/Handelsregister signals for commercial owners.
+    - 🔒 honest-gated, NOT scraped: full Grundbuch (land registry) bulk, probate/
+      divorce records — legally restricted in CH. Adapter exists with a documented
+      "requires data agreement / legally restricted — compliance feature, not a TODO."
+  - `apps/acquisition/scoring.py` → 0–100 propensity from available signals;
+    `apps/ai/services.chat` writes the per-prospect rationale + a personalized DE/FR/IT
+    acquisition letter draft.
+  - `POST /api/acquisition/scan` (area+filters), `GET /prospects`,
+    `POST /{id}/draft-outreach`, `POST /{id}/convert` → `Lead`/`Mandate`. Management
+    command `acquisition_scan <agency> --zip=…` (sync demo, Celery TODO).
+- Frontend: new **"Acquisition"** page — map + ranked prospect list, score + signal
+  breakdown, draft-outreach, convert into the pipeline. Feeds F1 (`acquisition_outreach`
+  proposals).
+- Honesty: scoring + UI + drafting are real on legal signals; restricted sources are
+  visibly gated. The legal restraint is positioned as a trust feature.
+
+### F3. Buyer-side conversational concierge — converts the public surface to pipeline
+Turns the C1/D1 public pages from "brochure" into a 24/7 lead-conversion engine.
+- `apps/public/concierge.py` (on the C0 public, unauthenticated router):
+  - `POST /api/public/concierge/{agency_slug}/{property_id}` body `{session_id,
+    message}`. **RAG-grounded**: server builds context = that property + neighborhood
+    (C1 cache + E3 Swisstopo distances) + agency info — never the whole DB. Strict
+    `CONCIERGE` prompt: answer only from context, never invent price/availability; on
+    buyer intent, capture budget/financing/timeline and offer real free viewing slots
+    (read from `Viewing` availability); create a `Lead` (source=website) +
+    `ConciergeSession(agency, property, session_id, transcript_json, captured_json,
+    lead, created_at)` + an AI hand-off summary.
+  - Prompt-injection-aware (user text is untrusted, context is server-built),
+    rate-limited via the C0 throttle, turn-capped per session.
+- Frontend: a chat widget on the public listing route (C1) and a progressively-enhanced
+  JS island on the D1 server-rendered site (must not break crawlability). In-app, the
+  broker sees concierge leads in the inbox/leads with transcript + summary (reuse the
+  inbox AI panel); booking lands in the F1 approval queue unless auto-book opted in.
+- Gate: requires a configured AI provider (`IntegrationGate`).
+
+### F4. Swiss compliance automation — the unsexy moat competitors ignore
+- New app `apps/compliance`:
+  - **GwG / KYC**: `KycCheck(contact, status, risk_level, pep_flag,
+    id_document(Document), checked_at, notes)`. Collect ID via Documents upload →
+    `apps/ai/services.chat` extracts/validates fields (reuse the extract-listing
+    pattern) → screen against **public SECO / EU sanctions lists** (real, buildable,
+    `apps/integrations/adapters/sanctions.py`); commercial PEP/AML DBs = honest-gated
+    adapter.
+  - **Lex Koller**: deterministic rule engine `apps/compliance/lexkoller.py` — buyer
+    nationality/residency × property type/usage → foreign-acquisition risk flag with the
+    specific rule cited; `apps/ai/services.chat` explains in plain language + lists
+    required permits. **AI explains, the rule decides** (legal-advice disclaimer
+    required + documented).
+  - **DSG / consent**: timestamped consent ledger on `Contact`; the E4 self-service
+    profile writes here; real data-export + erasure endpoints.
+  - **Mandate completeness**: per-`Mandate` (A4) checklist; AI reviews uploaded mandate
+    text and flags missing clauses/signatures.
+- `/api/compliance/*`; surfaced as a compliance panel on Contact/Property/Mandate + a
+  dashboard risk widget (reuse the `/dashboard/stats` alerts array). Honest split: SECO/
+  EU lists real; commercial providers gated; legal logic deterministic not AI-decided.
+
+### F5. Outcome-learning loop + native CMA / pricing
+Makes the product compound per-agency and removes the paid-IAZI dependency CASAONE punts.
+- New app `apps/intelligence` (or fold into `apps/reports`):
+  - **Outcome capture**: on `Lead`→won/lost, `Property`→sold, `EmailMessage` replied →
+    write `Outcome(agency, kind, target, features_json, result, value, ts)`. No new UI —
+    hooks the same transition points as the A2 auto-logging helper.
+  - **Native CMA**: `apps/intelligence/cma.py` — comparables from the agency's own sold
+    + active stock (same type/area/size band) → price range + confidence band;
+    `apps/ai/services.chat` writes the narrative. `POST /api/intelligence/cma
+    {property_id}` → stored, shown on `PropertyDetail`, embedded in the A1 exposé, feeds
+    F1 reprice proposals. IAZI stays as an optional honest-gated "second opinion."
+  - **Feedback into scoring**: `intelligence_recompute` command tunes
+    `apps/ai/matching.py` weights per agency from `Outcome` data (which matched leads
+    actually converted) and reply tone (which drafts got responses). Versioned,
+    explainable ("what changed and why"), opt-in, reversible — not a black box.
+- Honesty: CMA quality scales with the agency's data; thin agencies get wide bands shown
+  honestly (never a false-precision number — same principle as the reports `null`s).
+
+### F6. Multimodal listing creation — "listing in a walk-through"
+Far past PDF extraction: a 2-min phone video → full multilingual listing draft.
+- `POST /api/ai/listing-from-video` (multipart): ffmpeg → frames + audio; audio →
+  transcript (reuse the B3 Whisper adapter); frames → a **vision-capable** model
+  (Anthropic adapter supports vision; Infomaniak depends on model — capability check via
+  the provider). Produces room/feature detection, type/rooms/surface estimate,
+  multilingual copy (reuse translate), suggested price (F5 CMA) → a `PropertyDraft`
+  (same shape as `extract-listing`) → one-click create.
+- Frontend: `AIHub.tsx` new tab + a "from video" action on property create.
+- Honesty: gated on a vision-capable provider; degrades to audio-only (transcript →
+  copy) when vision is unavailable, stated plainly. **Generative photo staging is
+  explicitly out of scope** (legal/ethical disclosure on AI-altered listing images).
+
+---
+
 ## Critical files (by area)
 
 - AI: `backend/apps/ai/{services,api,prompts,matching}.py`
@@ -404,6 +560,10 @@ only. Not implementable. Documented here so it isn't re-investigated.
 - Contacts: `backend/apps/contacts/{models,api}.py` (+ new `activity.py`,
   `buyer_profile.py`)
 - New apps: `backend/apps/{mandates,public,website,openapi,projects}/`
+- Phase F apps: `backend/apps/{agent,acquisition,compliance,intelligence}/` +
+  `apps/public/concierge.py`; new adapters
+  `apps/integrations/adapters/{sanctions,…signal-sources}.py`; new frontend pages
+  `Copilot.tsx`, `Acquisition.tsx` + concierge chat widget + sidebar entries
 - SwissRETS: `backend/apps/integrations/swissrets.py` + real
   `adapters/{immoscout24,homegate,newhome}.py`; reclassify in
   `docs/integrations-evaluation.md` + provider seed migration
@@ -423,10 +583,19 @@ auto-linking · 10. B4 IMAP ingest + archive scan · 11. B3 voice · 12. C1 smar
 public · 13. C2 social · 14. **E2 Projects module** · 15. **E3 object-depth** · 16.
 **E4 contact-depth** · 17. **E5 foundation/2FA/tag-manager** · 18. D1 GEO websites · 19.
 D2 open API.
+
+**Phase F (post/interleaved with parity — differentiation):** F1 copilot and F3
+concierge are pulled forward as the demo "wow" (they reuse A3/B1/A4/C0/C1 and need no
+new data sources) — slot them right after their dependencies land (F1 after A3+A4+F5
+stub; F3 after C0+C1). F5 CMA precedes F1's reprice proposals. F2 acquisition and F4
+compliance are the strategic moats — schedule as deliberate bets, not blockers. F6 last
+(needs B3 Whisper + a vision-capable provider). Suggested: 20. F5 CMA · 21. F1 copilot ·
+22. F3 concierge · 23. F4 compliance · 24. F2 acquisition · 25. F6 multimodal.
+
 Each commit ships green (`npm run build`, `uv run pytest`, curl the new endpoint) and
 updates `docs/build-status.md` in the same commit (the honesty contract). E1 is pulled
-early in the order because it's the highest-value newly-unblocked item and reuses the
-portal UI/endpoints already shipped.
+early because it's the highest-value newly-unblocked item and reuses the portal
+UI/endpoints already shipped.
 
 ## Out of scope (explicit)
 
@@ -440,6 +609,13 @@ portal UI/endpoints already shipped.
   Neubau Portal / UrbanHome** — no public self-serve listing API; stay honest 🔒 stubs
   (only ImmoScout24 / Homegate / Newhome are SwissRETS-buildable, E1).
 - Custom-domain TLS for agency websites / project sites (DNS instructions only).
+- **Generative photo staging** (F6) — AI-altered listing images carry legal/ethical
+  disclosure burden; explicitly excluded.
+- **Scraping legally-restricted Swiss registry data** (F2/F4) — Grundbuch bulk, probate/
+  divorce, commercial PEP DBs — honest-gated adapters only; never scraped.
+- **Autonomous execution without human approval** (F1/F3) — the approval queue is
+  mandatory; auto-execute is per-kind opt-in gated on the integration being live.
+- AI giving legal advice (F4) — the system flags + explains; a licensed human decides.
 
 ## Verification (end-to-end, after each phase)
 
@@ -460,3 +636,14 @@ portal UI/endpoints already shipped.
   `/a/<slug>/project/<slug>/` with JSON-LD; units link both ways.
 - Per-phase: `docs/build-status.md` reflects new ✅ real / 🔌 gated / ⚪ deferred states.
 - `docs/integrations-evaluation.md` updated where E1 moves portals 🔒 → ⏯.
+- Copilot check (F1): seed a stale lead + an unanswered inbox message → `POST
+  /api/agent/run` proposes actions with rationale+confidence; approving one calls the
+  real existing endpoint; nothing executes without approval; auto-execute stays off
+  until opted in AND the integration is live.
+- Concierge check (F3): hit the public endpoint unauthenticated, confirm it answers only
+  from server-built context, refuses to invent price, captures qualification, creates a
+  Lead + ConciergeSession, and is rate-limited; prompt-injection probe rejected.
+- Moat checks: F2 scoring runs on legal signals only and the restricted adapters return
+  the honest "legally restricted" message; F4 screens against the real public SECO/EU
+  lists and gates commercial PEP; F5 CMA shows a wide honest confidence band on a
+  thin-data agency (no false precision).
