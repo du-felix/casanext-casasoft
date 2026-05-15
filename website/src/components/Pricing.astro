@@ -1,0 +1,72 @@
+---
+import { P } from "../i18n/pages.js";
+const { lang } = Astro.props;
+const p = P[lang];
+const lp = lang === "en" ? "/" : `/${lang}/`;
+const points = [p.pr1, p.pr2, p.pr3];
+const included = [p.prInc1, p.prInc2, p.prInc3, p.prInc4, p.prInc5, p.prInc6];
+const faq = [
+  [p.prQ1, p.prA1],
+  [p.prQ2, p.prA2],
+  [p.prQ3, p.prA3],
+];
+---
+
+<main id="top">
+  <section class="section wrap" style="padding-top:72px">
+    <div class="section-head reveal">
+      <span class="eyebrow">{p.prEyebrow}</span>
+      <h2>{p.prTitle}</h2>
+      <p>{p.prIntro}</p>
+    </div>
+    <div class="grid">
+      {points.map((pt, i) => (
+        <article class="card glass reveal">
+          <span class="num">{String(i + 1).padStart(2, "0")}</span>
+          <p style="margin-top:14px;font-size:15px;color:var(--ink)">{pt}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="section wrap" style="border-top:1px solid var(--line)">
+    <div class="section-head reveal">
+      <span class="eyebrow">{p.prEyebrow}</span>
+      <h2>{p.prIncludedH}</h2>
+    </div>
+    <div class="honesty-cols reveal">
+      <div class="hcol glass">
+        <h4><span class="ok">●</span> {p.prIncludedH}</h4>
+        <ul>
+          {included.slice(0, 3).map((it) => <li>{it}</li>)}
+        </ul>
+      </div>
+      <div class="hcol glass">
+        <h4><span class="ok">●</span> {p.prIncludedH}</h4>
+        <ul>
+          {included.slice(3).map((it) => <li>{it}</li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" style="border-top:1px solid var(--line)">
+    <div class="section-head reveal">
+      <span class="eyebrow">{p.prFaqH}</span>
+    </div>
+    <div class="reveal" style="max-width:720px;margin:0 auto;display:grid;gap:18px">
+      {faq.map(([q, a]) => (
+        <div style="border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;background:var(--paper)">
+          <div style="font-weight:600;font-size:15px;margin-bottom:6px">{q}</div>
+          <div style="font-size:14.5px;color:var(--muted);line-height:1.6">{a}</div>
+        </div>
+      ))}
+    </div>
+    <p class="reveal" style="max-width:640px;margin:28px auto 0;text-align:center;font-size:13.5px;color:var(--muted)">
+      {p.prNote}
+    </p>
+    <div class="hero-actions reveal" style="justify-content:center;margin-top:24px">
+      <a class="btn btn-primary btn-lg" href={`${lp}#book`}>{p.prCta}</a>
+    </div>
+  </section>
+</main>

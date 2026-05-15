@@ -1,0 +1,42 @@
+---
+import { P } from "../i18n/pages.js";
+const { lang } = Astro.props;
+const p = P[lang];
+const blocks = [
+  { h: p.lgImpressumH, body: p.lgImpressumP },
+  { h: p.lgPrivacyH, body: p.lgPrivacyP },
+  { h: p.lgDataH, body: p.lgDataP },
+  { h: p.lgRightsH, body: p.lgRightsP },
+  { h: p.lgCookiesH, body: p.lgCookiesP },
+];
+---
+
+<main id="top">
+  <section class="section wrap" style="padding-top:72px;max-width:760px">
+    <div class="section-head reveal" style="text-align:left;margin-bottom:30px">
+      <span class="eyebrow">{p.lgEyebrow}</span>
+      <h2>{p.lgTitle}</h2>
+    </div>
+
+    <div
+      class="reveal"
+      style="border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:32px;font-size:13.5px;color:var(--muted);background:var(--clay-soft)"
+    >
+      {p.lgNote}
+    </div>
+
+    {blocks.map((b) => (
+      <div class="reveal" style="margin-bottom:26px">
+        <h3 style="font-size:16px;font-weight:600;margin-bottom:8px">{b.h}</h3>
+        <p style="font-size:15px;color:var(--muted);line-height:1.65">{b.body}</p>
+      </div>
+    ))}
+
+    <div class="reveal" style="margin-bottom:26px">
+      <h3 style="font-size:16px;font-weight:600;margin-bottom:8px">{p.lgContactH}</h3>
+      <p style="font-size:15px">
+        <a href="mailto:hello@casanext.ch" style="color:var(--clay)">hello@casanext.ch</a>
+      </p>
+    </div>
+  </section>
+</main>

@@ -1,0 +1,172 @@
+---
+import { T } from "../i18n/strings.js";
+const { lang } = Astro.props;
+const t = T[lang];
+---
+
+<main id="top">
+  <section class="hero wrap">
+    <div class="reveal">
+      <span class="pill">{t.heroPill}</span>
+      <h1 class="hero-title" set:html={t.heroTitle}></h1>
+      <p class="hero-sub">{t.heroSub}</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="#book">{t.heroCtaPrimary}</a>
+        <a class="btn btn-line btn-lg" href="#why">{t.heroCtaSecondary}</a>
+      </div>
+      <p class="hero-fineprint">{t.heroFineprint}</p>
+    </div>
+
+    <div class="hero-panel reveal" aria-hidden="true">
+      <div class="panel glass">
+        <div class="panel-bar">
+          <span class="dot"></span><span class="dot"></span><span class="dot"
+          ></span>
+          <span class="panel-tab">{t.panelTab}</span>
+        </div>
+        <div class="panel-body">
+          <div class="kpi-row">
+            <div class="kpi">
+              <span class="kpi-n">CHF 97M</span><span class="kpi-l">{t.k1l}</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-n">12</span><span class="kpi-l">{t.k2l}</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-n">3</span><span class="kpi-l">{t.k3l}</span>
+            </div>
+          </div>
+          <div class="rows">
+            <div class="row"><span>{t.r1}</span><span class="tag-ok">{t.r1t}</span></div>
+            <div class="row"><span>{t.r2}</span><span class="tag-warn">{t.r2t}</span></div>
+            <div class="row"><span>{t.r3}</span><span class="tag-mut">{t.r3t}</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="float-card glass f1">{t.float1}</div>
+      <div class="float-card glass f2">{t.float2}</div>
+    </div>
+  </section>
+
+  <section id="proof" class="trust wrap reveal">
+    <p class="trust-label">{t.proofLabel}</p>
+    <p class="trust-line" set:html={t.proofLine}></p>
+    <div class="logos">
+      <span>ImmoScout24</span><span>Homegate</span><span>Newhome</span><span
+      >Comparis</span><span>RealAdvisor</span><span>SwissRETS</span><span
+      >IAZI</span><span>Infomaniak</span>
+    </div>
+  </section>
+
+  <section id="why" class="section wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">{t.whyEyebrow}</span>
+      <h2>{t.whyH2}</h2>
+      <p>{t.whyP}</p>
+    </div>
+    <div class="grid">
+      <article class="card glass reveal">
+        <span class="num">01</span><h3>{t.why1H}</h3><p>{t.why1P}</p>
+      </article>
+      <article class="card glass reveal">
+        <span class="num">02</span><h3>{t.why2H}</h3><p>{t.why2P}</p>
+      </article>
+      <article class="card glass reveal">
+        <span class="num">03</span><h3>{t.why3H}</h3><p>{t.why3P}</p>
+      </article>
+      <article class="card glass reveal">
+        <span class="num">04</span><h3>{t.why4H}</h3><p>{t.why4P}</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="platform" class="section wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">{t.platEyebrow}</span>
+      <h2>{t.platH2}</h2>
+      <p>{t.platP}</p>
+    </div>
+    <div class="grid">
+      <article class="card glass reveal"><h3>{t.pf1H}</h3><p>{t.pf1P}</p></article>
+      <article class="card glass reveal"><h3>{t.pf2H}</h3><p>{t.pf2P}</p></article>
+      <article class="card glass reveal"><h3>{t.pf3H}</h3><p>{t.pf3P}</p></article>
+      <article class="card glass reveal"><h3>{t.pf4H}</h3><p>{t.pf4P}</p></article>
+      <article class="card glass reveal"><h3>{t.pf5H}</h3><p>{t.pf5P}</p></article>
+      <article class="card glass reveal"><h3>{t.pf6H}</h3><p>{t.pf6P}</p></article>
+    </div>
+  </section>
+
+  <section id="copilot" class="section wrap split">
+    <div class="split-copy reveal">
+      <span class="eyebrow">{t.coEyebrow}</span>
+      <h2 set:html={t.coH2}></h2>
+      <p>{t.coP}</p>
+      <ul class="ticks">
+        <li>{t.coT1}</li><li>{t.coT2}</li><li>{t.coT3}</li><li>{t.coT4}</li><li>{t.coT5}</li>
+      </ul>
+    </div>
+    <div class="split-visual reveal" aria-hidden="true">
+      <div class="queue glass">
+        <div class="queue-head">{t.coQHead} <span class="badge">{t.coQBadge}</span></div>
+        <div class="queue-item"><div><b>{t.coQ1b}</b> · {t.coQ1}</div><div class="conf">{t.coQDraft}</div></div>
+        <div class="queue-item"><div><b>{t.coQ2b}</b> · {t.coQ2}</div><div class="conf">{t.coQDraft}</div></div>
+        <div class="queue-item"><div><b>{t.coQ3b}</b> · {t.coQ3}</div><div class="conf">{t.coQDraft}</div></div>
+        <div class="queue-actions"><span class="btn btn-primary btn-sm">{t.coQCta}</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="trust" class="section wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">{t.trEyebrow}</span>
+      <h2>{t.trH2}</h2>
+      <p>{t.trP}</p>
+    </div>
+    <div class="honesty-cols reveal">
+      <div class="hcol glass">
+        <h4><span class="ok">●</span> {t.trC1H}</h4>
+        <ul><li>{t.trC1a}</li><li>{t.trC1b}</li><li>{t.trC1c}</li><li>{t.trC1d}</li></ul>
+      </div>
+      <div class="hcol glass">
+        <h4><span class="gate">●</span> {t.trC2H}</h4>
+        <ul><li>{t.trC2a}</li><li>{t.trC2b}</li><li>{t.trC2c}</li><li>{t.trC2d}</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="band reveal">
+    <div class="wrap band-inner">
+      <div class="stat"><span class="stat-n">~14&nbsp;h</span><span class="stat-l">{t.s1l}</span></div>
+      <div class="stat"><span class="stat-n">CH</span><span class="stat-l">{t.s2l}</span></div>
+      <div class="stat"><span class="stat-n">0%</span><span class="stat-l">{t.s3l}</span></div>
+      <div class="stat"><span class="stat-n">Live</span><span class="stat-l">{t.s4l}</span></div>
+    </div>
+  </section>
+
+  <section id="book" class="section wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">{t.bkEyebrow}</span>
+      <h2>{t.bkH2}</h2>
+      <p>{t.bkP}</p>
+    </div>
+    <div class="book-grid reveal">
+      <div class="book-cal glass">
+        <h3>{t.bkCalTitle}</h3>
+        <div id="cal-inline" data-loading={t.calLoading}></div>
+        <div id="slotpick"></div>
+        <p class="cal-fallback" id="cal-hint">{t.slotHint}</p>
+      </div>
+      <form class="book-form glass" id="contact" novalidate>
+        <h3>{t.fTitle}</h3>
+        <input type="text" name="company_url" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+        <label><span>{t.fName}</span><input name="name" type="text" required placeholder={t.fNamePh} /></label>
+        <label><span>{t.fAgency}</span><input name="agency" type="text" placeholder={t.fAgencyPh} /></label>
+        <label><span>{t.fEmail}</span><input name="email" type="email" required placeholder={t.fEmailPh} /></label>
+        <label><span>{t.fMsg}</span><textarea name="message" rows="3" placeholder={t.fMsgPh}></textarea></label>
+        <button class="btn btn-primary btn-lg" type="submit">{t.fSubmit}</button>
+        <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+        <p class="form-note" set:html={t.fNote}></p>
+      </form>
+    </div>
+  </section>
+</main>

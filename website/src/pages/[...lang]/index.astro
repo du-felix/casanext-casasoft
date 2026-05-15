@@ -1,0 +1,19 @@
+---
+import Base from "../../layouts/Base.astro";
+import Home from "../../components/Home.astro";
+import { T } from "../../i18n/strings.js";
+export function getStaticPaths() {
+  return [
+    { params: { lang: undefined } },
+    { params: { lang: "de" } },
+    { params: { lang: "fr" } },
+    { params: { lang: "it" } },
+  ];
+}
+const lang = Astro.params.lang ?? "en";
+const t = T[lang];
+---
+
+<Base lang={lang} page="" title={t.metaTitle} desc={t.metaDesc}>
+  <Home lang={lang} />
+</Base>

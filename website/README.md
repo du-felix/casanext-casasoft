@@ -1,41 +1,64 @@
 # Casanext — public marketing website
 
-Standalone, dependency-free landing page. **Not** the app, **not** the planned
-Django GEO site (`apps/website`, D1) — this is the top-of-funnel marketing page.
+Astro static site. Multi-page, multilingual (EN / DE / FR / IT), real per-locale
+URLs. **Not** the app, **not** the planned Django GEO site (`apps/website`, D1).
 
-- `index.html` — all markup, one page
-- `styles.css` — design tokens mirror the app (Geist, violet `--clay`, white/near-white)
-- `app.js` — sticky-nav, scroll-reveal, contact form, optional Cal.com embed. No framework, no build.
+- Zero client JS framework — static HTML/CSS at build time. One vanilla script
+  (sticky nav, reveal, contact form, in-chat demo booking, optional Cal embed).
+- Static output → any static host, no server.
 
-## Positioning
+## Pages (× 4 locales = 36 routes)
 
-Calm and credible, not buzzwordy. The argument is *why choose us*: a team that
-ships and runs production software (CampOne, live and in daily use), Swiss data
-residency, honest engineering ("what you see is what works"), flat pricing with
-no per-deal commission.
+```
+/                         home (full narrative funnel)
+/platform/                the 6 suite pillars
+/solutions/brokers/       independent brokers
+/solutions/agencies/      multi-branch agencies
+/solutions/developers/    new-construction developers
+/solutions/property-managers/  property managers
+/pricing/                 pricing principles (no invented tiers — honest)
+/about/                   team + CampOne proof
+/legal/                   Impressum / privacy (clearly-marked pre-launch stub)
+```
+
+Locale prefixes: EN unprefixed (`/platform/`), others `/de/…  /fr/…  /it/…`.
+Every page emits canonical + page-specific `hreflang` for all locales +
+`x-default`. The nav language switcher preserves the current page on switch.
+
+## Structure
+
+```
+src/
+├── layouts/Base.astro        # shared shell: head, nav, footer, chatbot, all JS
+├── components/
+│   ├── Home.astro            # the long landing page
+│   ├── Platform.astro Solution.astro Pricing.astro About.astro Legal.astro
+├── i18n/
+│   ├── strings.js            # home + shared copy (T), EN/DE/FR/IT
+│   └── pages.js              # sub-page + nav/footer copy (P), EN/DE/FR/IT
+├── pages/[...lang]/…         # one route file per page, emits all 4 locales
+└── styles/global.css         # design tokens (Geist, blue accent) — unchanged
+```
+
+Adding a page = one component + one `[...lang]/<name>.astro` route +
+copy keys in `pages.js`. Adding a locale = one entry in `getStaticPaths`
+arrays + a block in `strings.js`/`pages.js`.
 
 ## Configure before going live
 
-Two constants at the top of `app.js` — both default to an honest fallback:
+- `astro.config.mjs` → `site`: real domain (canonical + hreflang).
+- `src/layouts/Base.astro` → `CAL_LINK` (Cal.com handle → inline + popup
+  booking), `CHAT_ENDPOINT` (POST URL → free-form LLM Q&A in the assistant).
+  Both empty by default = honest fallbacks, never a fake success.
 
-| Constant | Empty (default) | Set it to… |
-|---|---|---|
-| `CAL_LINK` | Shows "calendar not configured" note | Your Cal.com handle, e.g. `casanext/demo` → renders an inline booking calendar |
-| `FORM_ENDPOINT` | Form opens the visitor's mail client pre-filled (works anywhere, stores nothing) | A POST URL (Formspree / your API) → form submits via `fetch` |
-
-Also set `CONTACT_EMAIL` (defaults to `hello@casanext.ch`).
-
-Nothing on the page fakes a "success" — same honesty rule as the product.
-
-## Run
+## Run / build
 
 ```bash
-cd website && python3 -m http.server 4173   # → http://localhost:4173
+cd website
+npm install
+npm run dev      # http://localhost:4321  (all routes + locales, hot reload)
+npm run build    # → website/dist/  (static)
+npm run preview
 ```
 
-Or open `index.html` directly.
-
-## Deploy
-
-Drop the folder on any static host (Netlify, Vercel static, Cloudflare Pages,
-GitHub Pages, S3). No build step.
+`node_modules/`, `dist/`, `.astro/` are gitignored — only source is committed.

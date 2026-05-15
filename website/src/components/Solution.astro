@@ -1,0 +1,81 @@
+---
+import { P } from "../i18n/pages.js";
+const { lang, audience } = Astro.props; // brokers|agencies|developers|pm
+const p = P[lang];
+const lp = lang === "en" ? "/" : `/${lang}/`;
+
+const map = {
+  brokers: {
+    title: p.solBrokersTitle, intro: p.solBrokersIntro,
+    pts: [p.solBrokers1, p.solBrokers2, p.solBrokers3, p.solBrokers4, p.solBrokers5],
+  },
+  agencies: {
+    title: p.solAgenciesTitle, intro: p.solAgenciesIntro,
+    pts: [p.solAgencies1, p.solAgencies2, p.solAgencies3, p.solAgencies4, p.solAgencies5],
+  },
+  developers: {
+    title: p.solDevelopersTitle, intro: p.solDevelopersIntro,
+    pts: [p.solDevelopers1, p.solDevelopers2, p.solDevelopers3, p.solDevelopers4, p.solDevelopers5],
+  },
+  pm: {
+    title: p.solPMTitle, intro: p.solPMIntro,
+    pts: [p.solPM1, p.solPM2, p.solPM3, p.solPM4, p.solPM5],
+  },
+};
+const cur = map[audience];
+const steps = [p.solStep1, p.solStep2, p.solStep3];
+const tabs = [
+  { key: "brokers", slug: "brokers", label: p.audBrokers },
+  { key: "agencies", slug: "agencies", label: p.audAgencies },
+  { key: "developers", slug: "developers", label: p.audDevelopers },
+  { key: "pm", slug: "property-managers", label: p.audPM },
+];
+---
+
+<main id="top">
+  <section class="section wrap" style="padding-top:72px">
+    <div class="chat-quick reveal" style="gap:8px;margin-bottom:34px">
+      {tabs.map((tb) => (
+        <a
+          class="chip"
+          href={`${lp}solutions/${tb.slug}/`}
+          aria-current={tb.key === audience ? "true" : "false"}
+          style={tb.key === audience ? "background:var(--clay-soft-strong)" : ""}
+        >
+          {tb.label}
+        </a>
+      ))}
+    </div>
+
+    <div class="split">
+      <div class="split-copy reveal">
+        <span class="eyebrow">{p.solEyebrow}</span>
+        <h2>{cur.title}</h2>
+        <p>{cur.intro}</p>
+        <div class="hero-actions" style="margin-top:28px">
+          <a class="btn btn-primary btn-lg" href={`${lp}#book`}>{p.solCta}</a>
+          <a class="btn btn-line btn-lg" href={`${lp}platform/`}>{p.navPlatform}</a>
+        </div>
+      </div>
+      <div class="split-visual reveal">
+        <ul class="ticks" style="max-width:none">
+          {cur.pts.map((pt) => <li>{pt}</li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" style="border-top:1px solid var(--line)">
+    <div class="section-head reveal">
+      <span class="eyebrow">{p.solStepsH}</span>
+    </div>
+    <div class="grid">
+      {steps.map((s, i) => (
+        <article class="card glass reveal">
+          <span class="num">{String(i + 1).padStart(2, "0")}</span>
+          <p style="margin-top:14px;font-size:15px;color:var(--ink)">{s}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+</main>

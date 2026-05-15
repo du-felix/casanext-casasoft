@@ -1,0 +1,72 @@
+---
+import { T } from "../i18n/strings.js";
+import { P } from "../i18n/pages.js";
+const { lang } = Astro.props;
+const t = T[lang];
+const p = P[lang];
+const lp = lang === "en" ? "/" : `/${lang}/`;
+const sols = [
+  { key: "brokers", label: p.audBrokers },
+  { key: "agencies", label: p.audAgencies },
+  { key: "developers", label: p.audDevelopers },
+  { key: "property-managers", label: p.audPM },
+];
+const cards = [
+  [t.pf1H, t.pf1P], [t.pf2H, t.pf2P], [t.pf3H, t.pf3P],
+  [t.pf4H, t.pf4P], [t.pf5H, t.pf5P], [t.pf6H, t.pf6P],
+];
+---
+
+<main id="top">
+  <section class="section wrap" style="padding-top:72px">
+    <div class="section-head reveal">
+      <span class="eyebrow">{p.ppEyebrow}</span>
+      <h2>{p.ppTitle}</h2>
+      <p>{p.ppIntro}</p>
+    </div>
+    <div class="grid">
+      {cards.map(([h, body], i) => (
+        <article class="card glass reveal">
+          <span class="num">{String(i + 1).padStart(2, "0")}</span>
+          <h3>{h}</h3>
+          <p>{body}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="section wrap split">
+    <div class="split-copy reveal">
+      <span class="eyebrow">{t.coEyebrow}</span>
+      <h2>{p.ppSecH}</h2>
+      <p>{p.ppSecP}</p>
+      <ul class="ticks">
+        <li>{t.coT1}</li><li>{t.coT2}</li><li>{t.coT3}</li><li>{t.coT5}</li>
+      </ul>
+    </div>
+    <div class="split-visual reveal" aria-hidden="true">
+      <div class="queue glass">
+        <div class="queue-head">{t.coQHead} <span class="badge">{t.coQBadge}</span></div>
+        <div class="queue-item"><div><b>{t.coQ1b}</b> · {t.coQ1}</div><div class="conf">{t.coQDraft}</div></div>
+        <div class="queue-item"><div><b>{t.coQ2b}</b> · {t.coQ2}</div><div class="conf">{t.coQDraft}</div></div>
+        <div class="queue-item"><div><b>{t.coQ3b}</b> · {t.coQ3}</div><div class="conf">{t.coQDraft}</div></div>
+        <div class="queue-actions"><span class="btn btn-primary btn-sm">{t.coQCta}</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" style="border-top:1px solid var(--line)">
+    <div class="section-head reveal">
+      <span class="eyebrow">{p.solEyebrow}</span>
+      <h2>{p.ppPillarsH}</h2>
+    </div>
+    <div class="chat-quick reveal" style="justify-content:center;gap:8px">
+      {sols.map((s) => (
+        <a class="chip" href={`${lp}solutions/${s.key}/`}>{s.label}</a>
+      ))}
+    </div>
+    <div class="hero-actions reveal" style="justify-content:center;margin-top:30px">
+      <a class="btn btn-primary btn-lg" href={`${lp}#book`}>{p.ppCta}</a>
+    </div>
+  </section>
+</main>

@@ -1,0 +1,52 @@
+---
+import { P } from "../i18n/pages.js";
+const { lang } = Astro.props;
+const p = P[lang];
+const lp = lang === "en" ? "/" : `/${lang}/`;
+const points = [p.ab1, p.ab2, p.ab3];
+---
+
+<main id="top">
+  <section class="section wrap" style="padding-top:72px">
+    <div class="section-head reveal">
+      <span class="eyebrow">{p.abEyebrow}</span>
+      <h2>{p.abTitle}</h2>
+      <p>{p.abIntro}</p>
+    </div>
+    <ul class="ticks reveal" style="max-width:640px;margin:0 auto">
+      {points.map((pt) => <li>{pt}</li>)}
+    </ul>
+  </section>
+
+  <section class="section wrap split" style="border-top:1px solid var(--line)">
+    <div class="split-copy reveal">
+      <span class="eyebrow">{p.abEyebrow}</span>
+      <h2>{p.abStoryH}</h2>
+      <p>{p.abStoryP}</p>
+      <div class="hero-actions" style="margin-top:28px">
+        <a class="btn btn-primary btn-lg" href={`${lp}#book`}>{p.abCta}</a>
+        <a class="btn btn-line btn-lg" href="https://campone.ch" target="_blank" rel="noopener">CampOne ↗</a>
+      </div>
+    </div>
+    <div class="split-visual reveal" aria-hidden="true">
+      <div class="panel glass">
+        <div class="panel-bar">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="panel-tab">campone.ch</span>
+        </div>
+        <div class="panel-body">
+          <div class="kpi-row">
+            <div class="kpi"><span class="kpi-n">~10 h</span><span class="kpi-l">/ week saved</span></div>
+            <div class="kpi"><span class="kpi-n">CH</span><span class="kpi-l">hosted · nDSG</span></div>
+            <div class="kpi"><span class="kpi-n">Live</span><span class="kpi-l">in production</span></div>
+          </div>
+          <div class="rows">
+            <div class="row"><span>Swiss campground PMS</span><span class="tag-ok">Live</span></div>
+            <div class="row"><span>Bookings · QR-bill · HESTA</span><span class="tag-mut">Daily</span></div>
+            <div class="row"><span>Same team → Casanext</span><span class="tag-warn">Now</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>

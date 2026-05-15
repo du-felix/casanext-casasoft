@@ -1,0 +1,640 @@
+---
+import "../styles/global.css";
+import { T, LOCALES, LOCALE_LABEL } from "../i18n/strings.js";
+import { P } from "../i18n/pages.js";
+
+const { lang = "en", page = "", title, desc } = Astro.props;
+const t = T[lang];
+const p = P[lang];
+const site = Astro.site ?? new URL("https://casanext.ch");
+
+// Path of the current page with the locale prefix stripped → used to build
+// hreflang alternates and the language switcher (preserve the page on switch).
+let bare = Astro.url.pathname;
+for (const l of ["de", "fr", "it"]) {
+  if (bare === `/${l}` || bare === `/${l}/` || bare.startsWith(`/${l}/`)) {
+    bare = bare.slice(l.length + 1);
+    break;
+  }
+}
+if (!bare.startsWith("/")) bare = "/" + bare;
+const localePrefix = (l) => (l === "en" ? "" : `/${l}`);
+const hrefFor = (l) => localePrefix(l) + bare;
+const canonical = new URL(hrefFor(lang), site).href;
+
+// In-locale link helpers.
+const lp = lang === "en" ? "/" : `/${lang}/`;
+const nav = [
+  { key: "platform", href: `${lp}platform/`, label: p.navPlatform },
+  { key: "solutions", href: `${lp}solutions/brokers/`, label: p.navSolutions },
+  { key: "pricing", href: `${lp}pricing/`, label: p.navPricing },
+  { key: "about", href: `${lp}about/`, label: p.navAbout },
+];
+const sols = [
+  { key: "brokers", label: p.audBrokers },
+  { key: "agencies", label: p.audAgencies },
+  { key: "developers", label: p.audDevelopers },
+  { key: "property-managers", label: p.audPM },
+];
+
+const R = {
+  sending: t.rSending, thanks: t.rThanks, err: t.rErr, opening: t.rOpening,
+  mailSubject: t.rMailSubject, mailName: t.rMailName,
+  mailAgency: t.rMailAgency, mailEmail: t.rMailEmail, mailDefault: t.rMailDefault,
+  slotChoose: t.slotChoose, slotBtn: t.slotBtn, slotConfirm: t.slotConfirm,
+  locale: t.htmlLang,
+};
+const CAL_LINK = ""; // set a Cal.com handle (e.g. "casanext/demo") to enable the embed
+const CHAT_ENDPOINT = ""; // set a POST URL to enable free-form LLM Q&A
+const CHAT = {
+  launcher: t.chatLauncher, title: t.chatTitle, intro: t.chatIntro, ph: t.chatPh,
+  send: t.chatSend, close: t.chatClose, jump: t.chatJump, fallback: t.chatFallback,
+  endpoint: CHAT_ENDPOINT, cal: CAL_LINK, lang,
+  mail: { subject: t.rMailSubject, name: t.rMailName, email: t.rMailEmail, fallbackMsg: t.rMailDefault },
+  bk: {
+    askName: t.bkAskName, askEmail: t.bkAskEmail, badEmail: t.bkBadEmail,
+    askWhen: t.bkAskWhen, confirm: t.bkConfirm, sendBtn: t.bkSendBtn,
+    opened: t.bkOpened, calOpening: t.bkCalOpening, skip: t.bkSkip,
+  },
+  // Quick prompts jump within the home page; on sub-pages they link there.
+  home: lp,
+  prompts: [
+    { key: "what", id: "platform", label: t.qpWhat, text: t.platP },
+    { key: "ai", id: "copilot", label: t.qpAI, text: t.coP },
+    { key: "data", id: "trust", label: t.qpData, text: t.trP },
+    { key: "price", id: "why", label: t.qpPrice, text: t.why4P },
+    { key: "lang", id: "", label: t.qpLang, text: t.aLang },
+    { key: "demo", id: "book", label: t.qpDemo, text: t.aDemo },
+  ],
+};
+---
+
+<!doctype html>
+<html lang={t.htmlLang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title ?? t.metaTitle}</title>
+    <meta name="description" content={desc ?? t.metaDesc} />
+    <meta property="og:title" content={title ?? t.ogTitle} />
+    <meta property="og:description" content={desc ?? t.ogDesc} />
+    <meta property="og:type" content="website" />
+    <link rel="canonical" href={canonical} />
+    {LOCALES.map((loc) => (
+      <link rel="alternate" hreflang={loc} href={new URL(hrefFor(loc), site).href} />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={new URL(bare, site).href} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="bg-grid" aria-hidden="true"></div>
+    <div class="bg-glow" aria-hidden="true"></div>
+
+    <header class="nav" id="nav">
+      <div class="wrap nav-inner">
+        <a class="brand" href={lp} aria-label="Casanext home">
+          <span class="wm-casa">casa</span><span class="wm-next">next</span><span
+            class="wm-dot" aria-hidden="true"></span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          {nav.map((n) => (
+            <a href={n.href} aria-current={page === n.key ? "page" : "false"}>{n.label}</a>
+          ))}
+        </nav>
+        <div class="lang-switch" aria-label="Language">
+          {LOCALES.map((loc, i) => (
+            <>
+              {i > 0 && <span class="sep">·</span>}
+              <a href={hrefFor(loc)} aria-current={loc === lang ? "true" : "false"}>
+                {LOCALE_LABEL[loc]}
+              </a>
+            </>
+          ))}
+        </div>
+        <div class="nav-cta">
+          <a class="btn btn-ghost" href="/login">{t.navLogin}</a>
+          <a class="btn btn-primary" href={`${lp}#book`}>{t.navBook}</a>
+        </div>
+      </div>
+    </header>
+
+    <slot />
+
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <div>
+          <a class="brand" href={lp}>
+            <span class="wm-casa">casa</span><span class="wm-next">next</span
+            ><span class="wm-dot" aria-hidden="true"></span>
+          </a>
+          <p class="footer-tag">{t.ftTag}</p>
+        </div>
+        <div class="footer-cols">
+          <div>
+            <h5>{t.ftCol1}</h5>
+            <a href={`${lp}platform/`}>{p.navPlatform}</a>
+            <a href={`${lp}pricing/`}>{p.navPricing}</a>
+            <a href={`${lp}about/`}>{p.navAbout}</a>
+          </div>
+          <div>
+            <h5>{p.ftSolutions}</h5>
+            {sols.map((s) => (
+              <a href={`${lp}solutions/${s.key}/`}>{s.label}</a>
+            ))}
+          </div>
+          <div>
+            <h5>{t.ftCol2}</h5>
+            <a href="https://campone.ch" target="_blank" rel="noopener">CampOne</a>
+            <a href={`${lp}#book`}>{t.navBook}</a>
+            <a href={`${lp}legal/`}>{p.lgEyebrow}</a>
+            <a href="mailto:hello@casanext.ch">hello@casanext.ch</a>
+          </div>
+        </div>
+      </div>
+      <div class="wrap footer-base">
+        <span>© <span id="year"></span> Casanext</span>
+        <span class="mono">{t.ftMade}</span>
+      </div>
+    </footer>
+
+    <button class="chat-fab" id="chat-fab" type="button" aria-label={t.chatTitle}>
+      <span class="chat-fab-dot" aria-hidden="true"></span>
+      {t.chatLauncher}
+    </button>
+    <div class="chat-panel" id="chat-panel" role="dialog" aria-label={t.chatTitle} hidden>
+      <div class="chat-head">
+        <span>{t.chatTitle}</span>
+        <button id="chat-x" type="button" aria-label={t.chatClose}>✕</button>
+      </div>
+      <div class="chat-body" id="chat-body"></div>
+      <div class="chat-quick" id="chat-quick"></div>
+      <form class="chat-input" id="chat-form">
+        <input id="chat-in" type="text" autocomplete="off" placeholder={t.chatPh} />
+        <button class="btn btn-primary btn-sm" type="submit">{t.chatSend}</button>
+      </form>
+    </div>
+
+    <script is:inline define:vars={{ R, CAL_LINK, CHAT }}>
+      document.getElementById("year").textContent = new Date().getFullYear();
+
+      const nav = document.getElementById("nav");
+      const onScroll = () => nav.classList.toggle("scrolled", window.scrollY > 12);
+      onScroll();
+      window.addEventListener("scroll", onScroll, { passive: true });
+
+      const reveals = document.querySelectorAll(".reveal");
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((e) => {
+              if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+            });
+          },
+          { threshold: 0.12, rootMargin: "0px 0px -40px 0px" },
+        );
+        reveals.forEach((el) => io.observe(el));
+      } else {
+        reveals.forEach((el) => el.classList.add("in"));
+      }
+
+      const calEl = document.getElementById("cal-inline");
+      const slotEl = document.getElementById("slotpick");
+      const calHint = document.getElementById("cal-hint");
+
+      if (CAL_LINK && calEl) {
+        // Real Cal.com inline calendar.
+        slotEl && (slotEl.style.display = "none");
+        calHint && (calHint.style.display = "none");
+        (function (C, A, L) {
+          let p = function (a, ar) { a.q.push(ar); };
+          let d = C.document;
+          C.Cal = C.Cal || function () {
+            let cal = C.Cal; let ar = arguments;
+            if (!cal.loaded) {
+              cal.ns = {}; cal.q = cal.q || [];
+              d.head.appendChild(d.createElement("script")).src = A;
+              cal.loaded = true;
+            }
+            if (ar[0] === L) {
+              const api = function () { p(api, arguments); };
+              const ns = ar[1]; api.q = api.q || [];
+              typeof ns === "string"
+                ? (cal.ns[ns] = cal.ns[ns] || api) && p(cal.ns[ns], ar) && p(cal, ["initNamespace", ns])
+                : p(cal, ar);
+              return;
+            }
+            p(cal, ar);
+          };
+        })(window, "https://app.cal.com/embed/embed.js", "init");
+        window.Cal("init", "demo", { origin: "https://cal.com" });
+        window.Cal.ns.demo("inline", {
+          elementOrSelector: "#cal-inline",
+          config: { layout: "month_view" },
+          calLink: CAL_LINK,
+        });
+      } else if (slotEl) {
+        // No Cal.com handle → a real, no-backend month date picker. Pick a
+        // day (navigate months) + a time; it composes a concrete booking
+        // email. Honest: we confirm by email, nothing is stored here.
+        if (calEl) calEl.style.display = "none";
+
+        const TIMES = ["09:00", "11:00", "14:00", "16:00"];
+        const loc = R.locale;
+        const monthFmt = new Intl.DateTimeFormat(loc, { month: "long", year: "numeric" });
+        const dowFmt = new Intl.DateTimeFormat(loc, { weekday: "short" });
+        const fullFmt = new Intl.DateTimeFormat(loc, {
+          weekday: "long", day: "numeric", month: "long", year: "numeric",
+        });
+        const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+        const today = startOfDay(new Date());
+        const minDate = today; // can't book in the past
+        const maxDate = new Date(today.getFullYear(), today.getMonth() + 6, today.getDate());
+
+        const sel = { date: null, time: null };
+        let view = new Date(today.getFullYear(), today.getMonth(), 1);
+
+        const wrap = document.createElement("div");
+        wrap.className = "slot";
+
+        // Month header with prev/next.
+        const head = document.createElement("div");
+        head.className = "dp-head";
+        const prev = document.createElement("button");
+        prev.type = "button";
+        prev.className = "dp-nav";
+        prev.setAttribute("aria-label", "Previous month");
+        prev.textContent = "‹";
+        const label = document.createElement("div");
+        label.className = "dp-label";
+        const next = document.createElement("button");
+        next.type = "button";
+        next.className = "dp-nav";
+        next.setAttribute("aria-label", "Next month");
+        next.textContent = "›";
+        head.appendChild(prev);
+        head.appendChild(label);
+        head.appendChild(next);
+
+        // Weekday row (Monday-first).
+        const dow = document.createElement("div");
+        dow.className = "dp-grid dp-dow";
+        const monday = new Date(2024, 0, 1); // a Monday
+        for (let i = 0; i < 7; i++) {
+          const c = document.createElement("div");
+          const dd = new Date(monday);
+          dd.setDate(monday.getDate() + i);
+          c.textContent = dowFmt.format(dd);
+          dow.appendChild(c);
+        }
+
+        const grid = document.createElement("div");
+        grid.className = "dp-grid dp-days";
+
+        const tRow = document.createElement("div");
+        tRow.className = "slot-row";
+        const go = document.createElement("button");
+        go.type = "button";
+        go.className = "btn btn-primary btn-sm slot-go";
+        go.textContent = R.slotChoose;
+        go.disabled = true;
+
+        function sameDay(a, b) {
+          return a && b && a.getTime() === b.getTime();
+        }
+        function refresh() {
+          const ready = sel.date !== null && sel.time !== null;
+          go.disabled = !ready;
+          go.textContent = ready ? R.slotBtn : R.slotChoose;
+        }
+        function renderMonth() {
+          label.textContent = monthFmt.format(view);
+          const firstOfPrevAllowed =
+            view.getFullYear() > today.getFullYear() ||
+            (view.getFullYear() === today.getFullYear() && view.getMonth() > today.getMonth());
+          prev.disabled = !firstOfPrevAllowed;
+          const lastAllowed =
+            view.getFullYear() < maxDate.getFullYear() ||
+            (view.getFullYear() === maxDate.getFullYear() && view.getMonth() < maxDate.getMonth());
+          next.disabled = !lastAllowed;
+
+          grid.innerHTML = "";
+          const first = new Date(view.getFullYear(), view.getMonth(), 1);
+          // JS getDay(): 0=Sun..6=Sat → offset so Monday is column 0.
+          let offset = (first.getDay() + 6) % 7;
+          for (let i = 0; i < offset; i++) {
+            const blank = document.createElement("div");
+            blank.className = "dp-day muted";
+            grid.appendChild(blank);
+          }
+          const dim = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+          for (let day = 1; day <= dim; day++) {
+            const dt = new Date(view.getFullYear(), view.getMonth(), day);
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "dp-day";
+            b.textContent = String(day);
+            const wd = dt.getDay();
+            const past = dt < minDate;
+            const beyond = dt > maxDate;
+            const weekend = wd === 0 || wd === 6;
+            if (past || beyond || weekend) {
+              b.disabled = true;
+              b.classList.add("off");
+            } else {
+              if (sameDay(dt, sel.date)) b.classList.add("on");
+              b.addEventListener("click", () => {
+                sel.date = dt;
+                grid.querySelectorAll(".dp-day.on").forEach((c) => c.classList.remove("on"));
+                b.classList.add("on");
+                refresh();
+              });
+            }
+            grid.appendChild(b);
+          }
+        }
+        prev.addEventListener("click", () => {
+          view = new Date(view.getFullYear(), view.getMonth() - 1, 1);
+          renderMonth();
+        });
+        next.addEventListener("click", () => {
+          view = new Date(view.getFullYear(), view.getMonth() + 1, 1);
+          renderMonth();
+        });
+
+        TIMES.forEach((tm) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "slot-chip";
+          b.textContent = tm;
+          b.addEventListener("click", () => {
+            sel.time = tm;
+            [...tRow.children].forEach((c) => c.classList.remove("on"));
+            b.classList.add("on");
+            refresh();
+          });
+          tRow.appendChild(b);
+        });
+        go.addEventListener("click", () => {
+          if (!sel.date || !sel.time) return;
+          const when = fullFmt.format(sel.date) + " · " + sel.time;
+          const subject = R.mailSubject + " — " + when;
+          const body =
+            R.mailDefault + "\n\n" +
+            "Requested slot: " + when + "\n" +
+            R.mailName + ": \n" + R.mailEmail + ": ";
+          window.location.href =
+            "mailto:hello@casanext.ch?subject=" + encodeURIComponent(subject) +
+            "&body=" + encodeURIComponent(body);
+          if (calHint) calHint.textContent = R.slotConfirm;
+        });
+
+        wrap.appendChild(head);
+        wrap.appendChild(dow);
+        wrap.appendChild(grid);
+        wrap.appendChild(tRow);
+        wrap.appendChild(go);
+        slotEl.appendChild(wrap);
+        renderMonth();
+      }
+
+      const form = document.getElementById("contact");
+      const status = document.getElementById("form-status");
+      function setStatus(msg, kind) {
+        if (!status) return;
+        status.textContent = msg;
+        status.className = "form-status" + (kind ? " " + kind : "");
+      }
+      if (form) {
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          if (form.elements["company_url"].value) return;
+          if (!form.checkValidity()) { form.reportValidity(); return; }
+          const data = {
+            name: form.elements["name"].value.trim(),
+            agency: form.elements["agency"].value.trim(),
+            email: form.elements["email"].value.trim(),
+            message: form.elements["message"].value.trim(),
+          };
+          const subject = R.mailSubject + " — " + data.name + (data.agency ? " · " + data.agency : "");
+          const body =
+            R.mailName + ": " + data.name + "\n" +
+            R.mailAgency + ": " + (data.agency || "—") + "\n" +
+            R.mailEmail + ": " + data.email + "\n\n" +
+            (data.message || R.mailDefault);
+          window.location.href =
+            "mailto:hello@casanext.ch?subject=" + encodeURIComponent(subject) +
+            "&body=" + encodeURIComponent(body);
+          setStatus(R.opening, "ok");
+        });
+      }
+
+      /* ---- Site assistant ---- */
+      (function () {
+        const fab = document.getElementById("chat-fab");
+        const panel = document.getElementById("chat-panel");
+        const body = document.getElementById("chat-body");
+        const quick = document.getElementById("chat-quick");
+        const cform = document.getElementById("chat-form");
+        const cin = document.getElementById("chat-in");
+        if (!fab || !panel) return;
+
+        let greeted = false;
+        let booking = null;
+        const onHome =
+          location.pathname === CHAT.home ||
+          location.pathname === CHAT.home.replace(/\/$/, "");
+
+        function scrollEl(el) { el.scrollTop = el.scrollHeight; }
+        function add(role, text, jumpId) {
+          const m = document.createElement("div");
+          m.className = "msg " + role;
+          m.textContent = text;
+          if (jumpId) {
+            const a = document.createElement("button");
+            a.type = "button";
+            a.className = "msg-jump";
+            a.textContent = CHAT.jump + " →";
+            a.addEventListener("click", () => {
+              if (onHome) {
+                const target = document.getElementById(jumpId);
+                if (target) target.scrollIntoView({ behavior: "smooth" });
+                close();
+              } else {
+                location.href = CHAT.home + "#" + jumpId;
+              }
+            });
+            m.appendChild(a);
+          }
+          body.appendChild(m);
+          scrollEl(body);
+        }
+        function addAction(text, label, cb) {
+          const m = document.createElement("div");
+          m.className = "msg bot";
+          m.textContent = text;
+          const a = document.createElement("button");
+          a.type = "button";
+          a.className = "msg-jump";
+          a.textContent = label;
+          a.addEventListener("click", cb);
+          m.appendChild(a);
+          body.appendChild(m);
+          scrollEl(body);
+        }
+        function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+        function openCal() {
+          (function (C, A, L) {
+            let p = function (a, ar) { a.q.push(ar); };
+            let d = C.document;
+            C.Cal = C.Cal || function () {
+              let cal = C.Cal, ar = arguments;
+              if (!cal.loaded) {
+                cal.ns = {}; cal.q = cal.q || [];
+                d.head.appendChild(d.createElement("script")).src = A;
+                cal.loaded = true;
+              }
+              if (ar[0] === L) {
+                const api = function () { p(api, arguments); };
+                const ns = ar[1]; api.q = api.q || [];
+                typeof ns === "string"
+                  ? (cal.ns[ns] = cal.ns[ns] || api) && p(cal.ns[ns], ar) && p(cal, ["initNamespace", ns])
+                  : p(cal, ar);
+                return;
+              }
+              p(cal, ar);
+            };
+          })(window, "https://app.cal.com/embed/embed.js", "init");
+          window.Cal("init", "demo", { origin: "https://cal.com" });
+          window.Cal.ns.demo("modal", { calLink: CHAT.cal });
+        }
+        function sendBookingMail(d) {
+          const subject = CHAT.mail.subject + " — " + d.name;
+          const body =
+            CHAT.mail.name + ": " + d.name + "\n" +
+            CHAT.mail.email + ": " + d.email +
+            (d.when ? "\n\n" + d.when : "\n\n" + CHAT.mail.fallbackMsg);
+          window.location.href =
+            "mailto:hello@casanext.ch?subject=" + encodeURIComponent(subject) +
+            "&body=" + encodeURIComponent(body);
+        }
+        function startBooking() {
+          if (CHAT.cal) { add("bot", CHAT.bk.calOpening); openCal(); return; }
+          booking = { step: "name", data: {} };
+          add("bot", CHAT.bk.askName);
+        }
+        function handleBooking(text) {
+          const s = booking.step;
+          if (s === "name") {
+            booking.data.name = text; booking.step = "email";
+            add("bot", CHAT.bk.askEmail.replace("{name}", text));
+          } else if (s === "email") {
+            if (!validEmail(text)) { add("bot", CHAT.bk.badEmail); return; }
+            booking.data.email = text; booking.step = "when";
+            add("bot", CHAT.bk.askWhen);
+          } else if (s === "when") {
+            const skip =
+              text.toLowerCase() === CHAT.bk.skip.toLowerCase() ||
+              text.toLowerCase() === "skip";
+            booking.data.when = skip ? "" : text;
+            const d = booking.data;
+            booking = null;
+            addAction(CHAT.bk.confirm, CHAT.bk.sendBtn, () => {
+              sendBookingMail(d);
+              add("bot", CHAT.bk.opened);
+            });
+          }
+        }
+        function renderQuick() {
+          quick.innerHTML = "";
+          CHAT.prompts.forEach((pr) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "chip";
+            b.textContent = pr.label;
+            b.addEventListener("click", () => {
+              add("user", pr.label);
+              if (pr.key === "demo") { add("bot", pr.text); startBooking(); }
+              else { add("bot", pr.text, pr.id || null); }
+            });
+            quick.appendChild(b);
+          });
+        }
+        const KW = {
+          data: ["data","privacy","swiss","switzerland","daten","datenschutz","schweiz","donnée","donnees","suisse","dati","svizzera"],
+          price: ["price","pricing","cost","commission","preis","kosten","provision","prix","coût","cout","tarif","prezzo","costo","commission"],
+          ai: ["ai "," ai","copilot","model","ki ","ki?","modell","ia ","ia?","modèle","modele","intelligen","copilota"],
+          lang: ["language","languages","english","german","french","italian","sprache","sprachen","langue","lingua","lingue"],
+          demo: ["demo","book","contact","talk","termin","buchen","kontakt","rendez","contact","contatt","prenot"],
+          what: ["what","feature","does it","platform","funktion","kann es","fonction","fait","funzion","cosa fa","piattaform"],
+        };
+        function match(textRaw) {
+          const text = " " + textRaw.toLowerCase() + " ";
+          for (const k in KW) {
+            if (KW[k].some((w) => text.includes(w))) {
+              return CHAT.prompts.find((pr) => pr.key === k);
+            }
+          }
+          return null;
+        }
+        function pageContext() {
+          return Array.from(document.querySelectorAll("main h1, main h2, main h3, main p, main li"))
+            .map((e) => e.textContent.trim()).filter(Boolean).join("\n").slice(0, 4000);
+        }
+        async function ask(text) {
+          add("user", text);
+          if (booking) { handleBooking(text); return; }
+          const hit = match(text);
+          if (hit) {
+            if (hit.key === "demo") { add("bot", hit.text); startBooking(); }
+            else { add("bot", hit.text, hit.id || null); }
+            return;
+          }
+          if (CHAT.endpoint) {
+            const thinking = document.createElement("div");
+            thinking.className = "msg bot"; thinking.textContent = "…";
+            body.appendChild(thinking); scrollEl(body);
+            try {
+              const res = await fetch(CHAT.endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ message: text, lang: CHAT.lang, context: pageContext() }),
+              });
+              const data = await res.json();
+              thinking.remove();
+              add("bot", data.reply || CHAT.fallback);
+            } catch (e) { thinking.remove(); add("bot", CHAT.fallback); }
+            return;
+          }
+          add("bot", CHAT.fallback);
+        }
+        function open() {
+          panel.hidden = false;
+          fab.setAttribute("aria-expanded", "true");
+          if (!greeted) { greeted = true; add("bot", CHAT.intro); renderQuick(); }
+          setTimeout(() => cin.focus(), 50);
+        }
+        function close() {
+          panel.hidden = true;
+          fab.setAttribute("aria-expanded", "false");
+        }
+        fab.addEventListener("click", () => (panel.hidden ? open() : close()));
+        document.getElementById("chat-x").addEventListener("click", close);
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && !panel.hidden) close();
+        });
+        cform.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const v = cin.value.trim();
+          if (!v) return;
+          cin.value = "";
+          ask(v);
+        });
+      })();
+    </script>
+  </body>
+</html>

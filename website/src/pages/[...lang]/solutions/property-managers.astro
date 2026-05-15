@@ -1,0 +1,19 @@
+---
+import Base from "../../../layouts/Base.astro";
+import Solution from "../../../components/Solution.astro";
+import { P } from "../../../i18n/pages.js";
+export function getStaticPaths() {
+  return [
+    { params: { lang: undefined } },
+    { params: { lang: "de" } },
+    { params: { lang: "fr" } },
+    { params: { lang: "it" } },
+  ];
+}
+const lang = Astro.params.lang ?? "en";
+const p = P[lang];
+---
+
+<Base lang={lang} page="solutions" title={`${p.solPMTitle} · Casanext`} desc={p.solPMIntro}>
+  <Solution lang={lang} audience="pm" />
+</Base>
