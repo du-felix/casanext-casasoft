@@ -2,17 +2,17 @@
    Tokens mirror the app: Geist, violet --clay, white/near-white. Calm, not flashy. */
 
 :root {
-  --clay: oklch(0.56 0.21 285);
-  --clay-hover: oklch(0.5 0.21 285);
-  --clay-soft: oklch(0.965 0.022 285);
-  --clay-soft-strong: oklch(0.94 0.045 285);
+  --clay: oklch(0.56 0.21 250);
+  --clay-hover: oklch(0.5 0.21 250);
+  --clay-soft: oklch(0.965 0.022 250);
+  --clay-soft-strong: oklch(0.94 0.045 250);
   --paper: #ffffff;
   --canvas: oklch(0.992 0.0015 265);
   --ink: oklch(0.21 0.01 265);
   --muted: oklch(0.52 0.012 265);
   --line: oklch(0.918 0.004 265);
   --ink-invert: oklch(0.99 0.002 265);
-  --deep: oklch(0.2 0.018 280);
+  --deep: oklch(0.2 0.018 250);
 
   --radius: 16px;
   --radius-sm: 10px;
@@ -42,15 +42,15 @@ a { color: inherit; text-decoration: none; }
 .bg-grid {
   position: fixed; inset: 0; z-index: -2;
   background-image:
-    linear-gradient(to right, oklch(0.5 0.12 280 / 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(0.5 0.12 280 / 0.035) 1px, transparent 1px);
+    linear-gradient(to right, oklch(0.5 0.12 250 / 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0.5 0.12 250 / 0.035) 1px, transparent 1px);
   background-size: 60px 60px;
   mask-image: radial-gradient(ellipse 85% 55% at 50% 0%, #000 25%, transparent 72%);
 }
 .bg-glow {
   position: fixed; z-index: -1; top: -380px; left: 50%;
   width: 1000px; height: 700px; transform: translateX(-50%);
-  background: radial-gradient(circle at 50% 40%, oklch(0.62 0.16 285 / 0.16), transparent 62%);
+  background: radial-gradient(circle at 50% 40%, oklch(0.62 0.16 250 / 0.16), transparent 62%);
   filter: blur(24px);
   pointer-events: none;
 }
@@ -68,7 +68,7 @@ a { color: inherit; text-decoration: none; }
 .btn-sm { padding: 8px 16px; font-size: 13px; }
 .btn-primary {
   background: var(--clay); color: #fff;
-  box-shadow: 0 8px 22px -12px oklch(0.56 0.21 285 / 0.6);
+  box-shadow: 0 8px 22px -12px oklch(0.56 0.21 250 / 0.6);
 }
 .btn-primary:hover { background: var(--clay-hover); transform: translateY(-2px); }
 .btn-line { border-color: var(--line); background: var(--paper); color: var(--ink); }
@@ -94,7 +94,7 @@ a { color: inherit; text-decoration: none; }
 }
 .brand-mark {
   width: 18px; height: 18px; border-radius: 6px;
-  background: linear-gradient(140deg, var(--clay), oklch(0.66 0.15 270));
+  background: linear-gradient(140deg, var(--clay), oklch(0.66 0.15 235));
 }
 .nav-links { display: flex; gap: 26px; margin-left: auto; font-size: 14px; color: var(--muted); }
 .nav-links a:hover { color: var(--ink); }
@@ -109,7 +109,7 @@ a { color: inherit; text-decoration: none; }
   display: inline-flex; align-items: center; gap: 8px;
   font-size: 12.5px; font-weight: 500; color: var(--clay);
   background: var(--clay-soft-strong);
-  border: 1px solid oklch(0.56 0.21 285 / 0.16);
+  border: 1px solid oklch(0.56 0.21 250 / 0.16);
   padding: 6px 14px; border-radius: 999px;
 }
 .hero-title {
@@ -118,7 +118,7 @@ a { color: inherit; text-decoration: none; }
   margin: 22px 0 18px;
 }
 .grad {
-  background: linear-gradient(100deg, var(--clay), oklch(0.6 0.16 262));
+  background: linear-gradient(100deg, oklch(0.45 0.17 250), oklch(0.64 0.15 230));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .hero-sub { font-size: 17.5px; color: var(--muted); max-width: 560px; }
@@ -216,7 +216,7 @@ a { color: inherit; text-decoration: none; }
 .card:hover {
   transform: translateY(-4px);
   box-shadow: var(--shadow-lg);
-  border-color: oklch(0.56 0.21 285 / 0.3);
+  border-color: oklch(0.56 0.21 250 / 0.3);
 }
 
 /* ---------- Split ---------- */
@@ -288,7 +288,7 @@ a { color: inherit; text-decoration: none; }
 }
 .book-form input:focus, .book-form textarea:focus {
   outline: none; border-color: var(--clay);
-  box-shadow: 0 0 0 3px oklch(0.56 0.21 285 / 0.12);
+  box-shadow: 0 0 0 3px oklch(0.56 0.21 250 / 0.12);
 }
 .book-form input:user-invalid { border-color: oklch(0.62 0.2 22); }
 .book-form .btn { width: 100%; margin-top: 4px; }

@@ -41,6 +41,11 @@ if ("IntersectionObserver" in window) {
 // --- Demo calendar (Cal.com inline embed, only if configured) ---
 const calEl = document.getElementById("cal-inline");
 const calFallback = document.getElementById("cal-fallback");
+if (!CAL_LINK && calEl) {
+  // No Cal.com handle configured — don't show a fake perpetual "Loading…".
+  // Collapse the embed slot and let the honest fallback note stand alone.
+  calEl.style.display = "none";
+}
 if (CAL_LINK && calEl) {
   calFallback && (calFallback.style.display = "none");
   /* Official Cal.com embed loader */
