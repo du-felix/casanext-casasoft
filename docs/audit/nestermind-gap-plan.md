@@ -15,6 +15,13 @@
 > *past* them: AI that does the job (agentic copilot, buyer concierge) and data
 > moats they can't copy with a feature (seller-lead prediction, Swiss compliance
 > automation, an outcome-learning loop, multimodal listing creation).
+>
+> **Revision 4 (2026-05-15):** added **Phase G — Casasoft full-suite parity**.
+> A scrape of the whole casasoft.ch site (not just CASAONE) showed Casasoft is a
+> *suite*: CASAONE (CRM) + CASAGATEWAY (data hub) + CASAWEB (agency sites) +
+> CASAPROJECT (project sites) + CASALEAD (owner lead-gen) + a property-management
+> vertical. Earlier phases reach CASAONE parity; Phase G covers the rest of the
+> suite so Casanext replicates *all* of Casasoft, not one product.
 
 ## Context
 
@@ -549,6 +556,85 @@ Far past PDF extraction: a 2-min phone video → full multilingual listing draft
 
 ---
 
+## Phase G — Casasoft full-suite parity (the rest of the suite)
+
+Phases A–F bring CASAONE-class parity + differentiation. Casasoft sells more than
+CASAONE; Phase G replicates the remaining products. Same rules: real or honest-gate,
+AI through `apps/ai/services`, partner calls via `apps/integrations/adapters/`, the
+public surface on the C0 unauthenticated router, sync-for-demo with a Celery TODO seam.
+
+### G1. Data Gateway (≈ CASAGATEWAY) — extends E1
+The hub that exports listings to every channel and ingests vacancies back.
+- **Outbound**: the E1 SwissRETS serializer + per-portal feed management, plus a public
+  `GET /api/feed/properties.swissrets.{json,xml}` (C0 router) any contracted portal /
+  revolutionSCREEN can pull.
+- **Inbound REM interface** (new): `apps/integrations/adapters/rem.py` +
+  `POST /api/integrations/rem/import` — ingest vacancy/listing data from
+  property-management systems (REM/ERP) into `Property` (dedupe by external id).
+  Stub adapter returns the honest "partner contract required" until a real REM
+  endpoint is supplied; the import pipeline + mapping model are real.
+- New `GatewayChannel(agency, kind[portal|feed|rem], slug, status, last_sync_at)` to
+  track every connected channel in one place; drives a "Gateway" admin screen.
+
+### G2. Projects + project microsites (≈ CASAPROJECT) — extends E2
+- E2 already adds `apps/projects`. Phase G adds the **public project microsite**:
+  reuse the D1 server-rendered website engine → `/a/<agency>/project/<slug>/` with a
+  live unit-availability grid (per-unit status from linked `Property` rows), gallery,
+  JSON-LD, analytics events. Batch-publish a project's units via the G1 gateway.
+
+### G3. Agency website builder (≈ CASAWEB)
+D1 produces crawlable GEO pages; CASAWEB is a *themeable marketing site*. Build on D1:
+- `WebsiteTheme(agency, palette_json, logo, font, layout)` + a small in-app editor
+  (Settings → Public website) to pick theme, hero copy, which listings are public,
+  custom domain note. Pages stay server-rendered Django templates (crawlable), themed
+  from `WebsiteTheme`. Multilingual via the existing locale content.
+- Reuse: D1 templates, `Agency` branding, `apps/properties` queries, `apps/ai` (cached
+  neighborhood prose).
+
+### G4. Owner lead-gen suite (≈ CASALEAD) — extends F2 + A5
+The biggest net-new product. On top of F2 (prospect scoring) + A5 (campaigns):
+- **Lead magnets**: a public valuation widget (IAZI adapter, G6) + downloadable guides
+  + quiz/questionnaire — all on the C0 public router, each capturing a `Lead`
+  (source=website) with the F3 concierge hand-off pattern.
+- **Landing-page builder**: `LandingPage(agency, slug, blocks_json, lead_magnet)` →
+  rendered by the D1/G3 engine at `/a/<agency>/lp/<slug>/`.
+- **AI content creator**: `POST /api/ai/content` (new prompt) → social post / owner
+  letter / blog article drafts, grounded in a property or the agency profile
+  (`apps/ai/services.chat`). Draft-only, same approval rule as A3.
+- **Email funnels**: `Funnel(agency, trigger, steps_json)` + a runner that advances
+  contacts through drip steps (reuse A5 send + tracking). Sync-for-demo, Celery TODO.
+- **Acquisition Booster**: a job that re-scores dormant `Contact`s (no activity > N
+  months) into F2 `Prospect`s with an AI re-engagement draft.
+- `LeadDashboard` view: status/activity/follow-ups across magnets + funnels (reuses
+  `apps/reports` aggregation patterns).
+
+### G5. Property-management vertical (≈ Casasoft Verwaltung)
+A second customer segment. Mostly composition of existing pieces + a thin model:
+- `Tenancy(property, tenant_contact, start, end, rent, status)` + vacancy flag.
+- REM import (G1) populates vacancies; auto inquiry-responder = A3 autoresponder
+  scoped to vacancy intents; online application/inquiry form on the C0 public router
+  → `Lead`/application record; multilingual exposés already exist.
+- Owner/tenant self-service portal = the A4 token pattern generalised
+  (`PortalToken(kind[owner|tenant], target)`), public read on C0.
+
+### G6. Suite integrations (honest stubs, fit the seam)
+Adapter stubs so the UI + credential storage are real, wiring is one file each:
+`backbone`, `beyonity`, `feelestate`, `my_vivenda` (media/360),
+`emonitor`, `flatfox` (digital rental), and **`iazi`** promoted from stub to a real
+adapter (it powers G4 valuation lead magnets — like Infomaniak in the AI seam, IAZI is
+the one in the valuation seam worth wiring if a key exists; otherwise honest-gated).
+
+### G7. Audience surfaces
+The product now serves four segments — make each a real entry point, not just copy:
+brokers, multi-branch agencies (the existing multi-branch `Agency`/`Branch` model),
+**new-construction developers** (G2 projects), **property managers** (G5). Onboarding /
+seed data should include one example of each so the demo proves all four.
+
+Effort order within G: **G1 → G2 → G6 → G4 → G3 → G5** (gateway first — highest
+leverage and partly built in E1; lead-gen suite G4 is the largest single build).
+
+---
+
 ## Critical files (by area)
 
 - AI: `backend/apps/ai/{services,api,prompts,matching}.py`
@@ -592,10 +678,15 @@ compliance are the strategic moats — schedule as deliberate bets, not blockers
 (needs B3 Whisper + a vision-capable provider). Suggested: 20. F5 CMA · 21. F1 copilot ·
 22. F3 concierge · 23. F4 compliance · 24. F2 acquisition · 25. F6 multimodal.
 
+**Phase G (full-suite parity — after the CASAONE-level work it extends):**
+26. G1 gateway (extends E1) · 27. G2 project microsites (after E2) · 28. G6 suite
+integration stubs + IAZI · 29. G4 lead-gen suite (largest) · 30. G3 website builder
+(after D1) · 31. G5 property-management vertical · 32. G7 audience seed/onboarding.
+
 Each commit ships green (`npm run build`, `uv run pytest`, curl the new endpoint) and
 updates `docs/build-status.md` in the same commit (the honesty contract). E1 is pulled
 early because it's the highest-value newly-unblocked item and reuses the portal
-UI/endpoints already shipped.
+UI/endpoints already shipped; G1 continues directly from it.
 
 ## Out of scope (explicit)
 
@@ -604,7 +695,10 @@ UI/endpoints already shipped.
   custom-domain TLS) — adapters + credential UI ship; live calls need contracts.
 - Whisper/STT model hosting choice beyond "OpenAI or Infomaniak adapter".
 - Mobile-native app (Nestermind's voice is in-app web; we match with web MediaRecorder).
-- **CASALEAD** (E6) — Casasoft proprietary, no public API, partner-only.
+- **Integrating with Casasoft's own CASALEAD/CASAGATEWAY products** — proprietary, no
+  public API. We don't connect to them; G1/G4 build our own equivalents instead.
+- **iCasa.ch** — that's Casasoft's own consumer portal (their channel). We publish *to*
+  portals via G1; we don't replicate a consumer listing portal.
 - **Anibis / Comparis / RealAdvisor / Acheter-Louer / iCasa / Immocando / maison.work /
   Neubau Portal / UrbanHome** — no public self-serve listing API; stay honest 🔒 stubs
   (only ImmoScout24 / Homegate / Newhome are SwissRETS-buildable, E1).
@@ -634,6 +728,12 @@ UI/endpoints already shipped.
   the last pass shows the new credential form (publisher_id/api_key/gateway_url).
 - Projects check (E2): seed projects render at `/projects` and at the public
   `/a/<slug>/project/<slug>/` with JSON-LD; units link both ways.
+- Gateway check (G1): SwissRETS feed validates against the schema; REM import endpoint
+  exists and returns the honest "partner contract required" until an adapter ships.
+- Suite check (G2/G3/G4/G5): a seeded project renders a public microsite with a live
+  unit grid; a lead-magnet page captures a real `Lead`; the property-management seed
+  shows a vacancy + owner/tenant token page. Demo seed includes one of each of the four
+  audience segments (G7).
 - Per-phase: `docs/build-status.md` reflects new ✅ real / 🔌 gated / ⚪ deferred states.
 - `docs/integrations-evaluation.md` updated where E1 moves portals 🔒 → ⏯.
 - Copilot check (F1): seed a stale lead + an unanswered inbox message → `POST
