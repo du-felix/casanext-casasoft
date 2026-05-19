@@ -13,7 +13,17 @@ environ.Env.read_env(BASE_DIR / ".env")
 
 SECRET_KEY = env("SECRET_KEY", default="dev-insecure-change-in-prod")
 DEBUG = env("DEBUG", default=True)
-ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+ALLOWED_HOSTS = env.list(
+    "ALLOWED_HOSTS",
+    default=[
+        "localhost",
+        "127.0.0.1",
+        "testserver",
+        ".railway.app",  # Railway prod (dynamic subdomains incl. casanext-production)
+        "app.casanext.ch",
+        "casanext.ch",
+    ],
+)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -118,21 +128,35 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # In production the SPA lives on Vercel and the API on a different domain;
 # the browser requires SameSite=None + Secure=True for the session/CSRF cookies
 # to be sent cross-origin.
+# Prod SPA (app.casanext.ch) talks cross-origin to the Railway API, so the
+# prod frontend origin must be trusted by default — otherwise every logged-in
+# mutation 403s on CSRF. Still env-overridable for ops.
+_PROD_WEB_ORIGINS = [
+    "https://app.casanext.ch",
+    "https://casanext.ch",
+    "https://www.casanext.ch",
+]
+_DEV_WEB_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
 CORS_ALLOWED_ORIGINS = env.list(
-    "CORS_ALLOWED_ORIGINS",
-    default=["http://localhost:5173", "http://127.0.0.1:5173"],
+    "CORS_ALLOWED_ORIGINS", default=_DEV_WEB_ORIGINS + _PROD_WEB_ORIGINS
 )
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = env.list(
     "CSRF_TRUSTED_ORIGINS",
-    default=["http://localhost:5173", "http://127.0.0.1:5173"],
+    default=_DEV_WEB_ORIGINS
+    + _PROD_WEB_ORIGINS
+    + ["https://casanext-production.up.railway.app"],
 )
 
-# Cookie cross-origin handling. Override these in production:
-#   COOKIE_SAMESITE=None
-#   COOKIE_SECURE=True
-COOKIE_SAMESITE = env("COOKIE_SAMESITE", default="Lax")
-COOKIE_SECURE = env.bool("COOKIE_SECURE", default=False)
+# Cross-origin cookies. In prod (DEBUG=False) the SPA and API are on different
+# domains, so the browser only sends the session/CSRF cookies cross-site when
+# SameSite=None AND Secure=True (Railway terminates TLS, so Secure is fine).
+# In dev they share localhost, so Lax/insecure keeps things simple. Both are
+# still explicitly env-overridable.
+_PROD = not DEBUG
+COOKIE_SAMESITE = env("COOKIE_SAMESITE", default=("None" if _PROD else "Lax"))
+COOKIE_SECURE = env.bool("COOKIE_SECURE", default=_PROD)
 
 SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
 SESSION_COOKIE_HTTPONLY = True
