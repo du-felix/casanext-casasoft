@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     "apps.agent",
     "apps.acquisition",
     "apps.compliance",
+    # Phase G — full-suite parity
+    "apps.website",
 ]
 
 MIDDLEWARE = [

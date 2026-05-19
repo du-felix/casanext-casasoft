@@ -227,3 +227,26 @@ export function useCreateSearchProfile(contactId: number) {
     },
   })
 }
+
+export function useSaveWebsiteTheme() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      accent?: string
+      palette_json?: Record<string, unknown>
+      font?: string
+      layout?: string
+      hero_copy?: string
+    }) => {
+      const res = await api.put('/website/theme', payload)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['website', 'theme'] })
+      toast.success('Website theme saved')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not save website theme.')
+    },
+  })
+}

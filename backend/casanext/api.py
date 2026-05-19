@@ -4,6 +4,7 @@ from ninja import NinjaAPI
 from ninja.security import django_auth
 
 from apps.accounts.api import router as auth_router
+from apps.website.api import router as website_router
 from apps.agencies.api import router as agencies_router
 from apps.agencies.dashboard import router as dashboard_router
 from apps.agencies.exports import router as exports_router
@@ -56,3 +57,6 @@ api.add_router("/compliance", compliance_router, auth=django_auth)
 # on purpose: anonymous website visitors must reach it. Endpoint is throttled
 # per-IP and only ever reads one property + its agency (server-built context).
 api.add_router("/public", public_router)
+
+# G3 — agency website builder theme. Requires session auth (agency-scoped).
+api.add_router("/website", website_router, auth=django_auth)

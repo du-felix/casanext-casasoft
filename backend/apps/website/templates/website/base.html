@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{{ agency.name }}{% endblock %}</title>
+
+  {# Geist is the default. Other fonts are loaded on demand from Google Fonts. #}
+  {% if theme_font == "inter" %}
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  {% elif theme_font == "dm_sans" %}
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  {% elif theme_font == "lato" %}
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap" rel="stylesheet" />
+  {% elif theme_font == "open_sans" %}
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  {% else %}
+  {# Geist — same as the app shell #}
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  {% endif %}
+
+  <style>
+    :root {
+      {% if theme_accent %}
+      --site-accent: {{ theme_accent }};
+      {% else %}
+      /* Falls back to oklch(0.56 0.21 285) — the Casanext --clay token */
+      --site-accent: oklch(0.56 0.21 285);
+      {% endif %}
+
+      {% if theme_font == "inter" %}
+      --site-font: 'Inter', sans-serif;
+      {% elif theme_font == "dm_sans" %}
+      --site-font: 'DM Sans', sans-serif;
+      {% elif theme_font == "lato" %}
+      --site-font: 'Lato', sans-serif;
+      {% elif theme_font == "open_sans" %}
+      --site-font: 'Open Sans', sans-serif;
+      {% else %}
+      --site-font: 'Geist', sans-serif;
+      {% endif %}
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--site-font);
+      background: #f8f9fb;
+      color: #0f172a;
+      line-height: 1.6;
+    }
+
+    a { color: var(--site-accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .site-header {
+      background: #fff;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 0 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      height: 60px;
+    }
+
+    .site-header .agency-name {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #0f172a;
+      letter-spacing: -0.01em;
+    }
+
+    .site-header .agency-logo {
+      height: 36px;
+      width: auto;
+    }
+
+    .site-footer {
+      background: #fff;
+      border-top: 1px solid #e2e8f0;
+      padding: 1.5rem 2rem;
+      font-size: 0.8rem;
+      color: #64748b;
+    }
+
+    main { min-height: 60vh; }
+
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 2rem; }
+
+    .btn-primary {
+      display: inline-block;
+      background: var(--site-accent);
+      color: #fff;
+      padding: 0.55rem 1.25rem;
+      border-radius: 6px;
+      font-weight: 500;
+      font-size: 0.9rem;
+      border: none;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(0.9);
+      text-decoration: none;
+    }
+  </style>
+
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<header class="site-header">
+  {% if agency.logo_url %}
+  <img src="{{ agency.logo_url }}" alt="{{ agency.name }}" class="agency-logo" />
+  {% endif %}
+  <span class="agency-name">{{ agency.name }}</span>
+</header>
+
+<main>
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    &copy; {{ agency.name }}{% if agency.city %} &middot; {{ agency.city }}{% endif %}
+    {% if agency.phone %} &middot; {{ agency.phone }}{% endif %}
+  </div>
+</footer>
+
+</body>
+</html>

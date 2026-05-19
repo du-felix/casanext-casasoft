@@ -1,0 +1,49 @@
+{% extends "website/base.html" %}
+
+{% block title %}{{ agency.name }} — Real Estate{% endblock %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "RealEstateAgent",
+  "name": "{{ agency.name }}",
+  "url": "{{ request.build_absolute_uri }}",
+  {% if agency.email %}"email": "{{ agency.email }}",{% endif %}
+  {% if agency.phone %}"telephone": "{{ agency.phone }}",{% endif %}
+  {% if agency.city %}"address": {"@type": "PostalAddress", "addressLocality": "{{ agency.city }}", "addressCountry": "{{ agency.country }}"}{% endif %}
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<section style="background: var(--site-accent); color: #fff; padding: 4rem 2rem; text-align: center;">
+  <div class="container">
+    {% if theme_hero_copy %}
+    <h1 style="font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 1rem;">{{ theme_hero_copy }}</h1>
+    {% else %}
+    <h1 style="font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 1rem;">{{ agency.name }}</h1>
+    {% endif %}
+    {% if agency.city %}
+    <p style="opacity: 0.85; font-size: 1.1rem;">
+      Your trusted real estate partner in {{ agency.city }}
+    </p>
+    {% endif %}
+    {% if agency.email %}
+    <a href="mailto:{{ agency.email }}" class="btn-primary" style="margin-top: 1.5rem; background: #fff; color: var(--site-accent);">
+      Contact us
+    </a>
+    {% endif %}
+  </div>
+</section>
+
+<section style="padding: 3rem 2rem;">
+  <div class="container">
+    <h2 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 1.5rem;">About {{ agency.name }}</h2>
+    <p style="color: #475569; max-width: 640px;">
+      {{ agency.name }} is a professional real estate agency{% if agency.city %} based in {{ agency.city }}, Switzerland{% endif %}.
+      {% if agency.email %}Contact us at <a href="mailto:{{ agency.email }}">{{ agency.email }}</a>.{% endif %}
+    </p>
+  </div>
+</section>
+{% endblock %}
