@@ -15,6 +15,8 @@ dependencies = [
     "openai>=2.36.0",
     "pypdf>=6.11.0",
     "anthropic>=0.102.0",
+    "gunicorn>=23.0",
+    "whitenoise>=6.7",
 ]
 
 [dependency-groups]
