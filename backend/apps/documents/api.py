@@ -106,7 +106,82 @@ def upload_document(
     )
     d.file.save(file.name, file, save=False)
     d.save()
+    from apps.contacts.activity import log as log_activity
+
+    log_activity(
+        d.related_contact_id,
+        "document",
+        f"Document uploaded: {d.name}",
+        related_property_id=d.related_property_id,
+        user=request.user,
+    )
     return _serialize(d)
+
+
+class GenerateExposeIn(Schema):
+    property_id: int
+    language: str = "de"
+    tone: str = "professional"
+
+
+@router.post("/generate-expose", response=DocumentOut)
+def generate_expose(request: HttpRequest, payload: GenerateExposeIn):
+    """Render a branded A4 exposé PDF for a property and persist it as a
+    Document(kind=expose). Marketing copy is AI-drafted when the agency has an
+    AI provider configured, otherwise it falls back to the listing's own text
+    (no fake AI claim)."""
+    from django.core.files.base import ContentFile
+
+    from apps.properties.models import Property
+
+    from .expose import render_expose_pdf
+
+    prop = get_object_or_404(
+        Property.objects.select_related("agency").prefetch_related("media"),
+        id=payload.property_id,
+        agency_id=request.user.agency_id,
+    )
+    pdf_bytes, by_ai = render_expose_pdf(prop, language=payload.language, tone=payload.tone)
+    fname = f"expose-{prop.reference}-{payload.language}.pdf"
+    d = Document(
+        agency_id=request.user.agency_id,
+        uploaded_by=request.user if request.user.is_authenticated else None,
+        name=f"Exposé — {prop.title}",
+        kind=Document.Kind.EXPOSE,
+        file_size_kb=max(1, len(pdf_bytes) // 1024),
+        mime_type="application/pdf",
+        related_property_id=prop.id,
+    )
+    d.file.save(fname, ContentFile(pdf_bytes), save=False)
+    d.save()
+    from apps.contacts.activity import log as log_activity
+
+    log_activity(
+        prop.owner_id,
+        "document",
+        f"Exposé generated{' (AI-assisted)' if by_ai else ''}: {prop.title}",
+        related_property_id=prop.id,
+        user=request.user,
+    )
+    return _serialize(d)
+
+
+@router.get("/{document_id}/download")
+def download_document(request: HttpRequest, document_id: int):
+    """Stream the stored file (agency-scoped). Real download — replaces the
+    previous fake "Downloading…" toast."""
+    from django.http import FileResponse
+
+    d = get_object_or_404(Document, id=document_id, agency_id=request.user.agency_id)
+    if not d.file:
+        if d.file_url:
+            from django.shortcuts import redirect
+
+            return redirect(d.file_url)
+        raise HttpError(404, "No file stored for this document")
+    resp = FileResponse(d.file.open("rb"), content_type=d.mime_type or "application/octet-stream")
+    resp["Content-Disposition"] = f'inline; filename="{d.name}.pdf"'
+    return resp
 
 
 @router.delete("/{document_id}")

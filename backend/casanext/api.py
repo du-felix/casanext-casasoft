@@ -13,6 +13,7 @@ from apps.ai.api import router as ai_router
 from apps.documents.api import router as documents_router
 from apps.integrations.api import router as integrations_router
 from apps.leads.api import router as leads_router
+from apps.mandates.api import router as mandates_router
 from apps.public.api import router as public_router
 from apps.reports.api import router as reports_router
 from apps.properties.api import router as properties_router
@@ -47,6 +48,7 @@ api.add_router("/exports", exports_router, auth=django_auth)
 api.add_router("/integrations", integrations_router, auth=django_auth)
 api.add_router("/ai", ai_router, auth=django_auth)
 api.add_router("/reports", reports_router, auth=django_auth)
+api.add_router("/mandates", mandates_router, auth=django_auth)
 # Developer settings (API key + webhook management) — session auth,
 # used by Settings → Developer tab in the SPA.
 api.add_router("/developer", developer_router, auth=django_auth)

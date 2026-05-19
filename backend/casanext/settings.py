@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.public",
     "apps.openapi",
+    "apps.mandates",
 ]
 
 MIDDLEWARE = [

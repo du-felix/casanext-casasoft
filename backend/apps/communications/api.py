@@ -260,6 +260,16 @@ def reply_to_message(request: HttpRequest, message_id: int, payload: ReplyIn):
     )
     m.replied = True
     m.save(update_fields=["replied"])
+    from apps.contacts.activity import log as log_activity
+
+    log_activity(
+        m.contact_id,
+        "email",
+        f"Replied: {payload.subject or m.subject}"[:200],
+        body=payload.body,
+        related_property_id=m.related_property_id,
+        user=request.user,
+    )
     return {"ok": True, "replied": True}
 
 
