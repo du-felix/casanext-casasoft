@@ -72,7 +72,7 @@ PROVIDERS = [
     # Email
     {"slug": "gmail", "name": "Gmail", "kind": "email", "description": "Google OAuth for inbox sync.", "requires_oauth": True, "config_schema": [{"key": "client_id", "label": "OAuth client ID", "type": "text", "required": True}, {"key": "client_secret", "label": "OAuth client secret", "type": "password", "required": True}]},
     {"slug": "m365", "name": "Microsoft 365", "kind": "email", "description": "Microsoft Graph mail.", "requires_oauth": True, "config_schema": [{"key": "client_id", "label": "OAuth client ID", "type": "text", "required": True}, {"key": "client_secret", "label": "OAuth client secret", "type": "password", "required": True}, {"key": "tenant", "label": "Tenant ID", "type": "text", "required": False}]},
-    {"slug": "imap", "name": "IMAP / SMTP", "kind": "email", "description": "Generic mailbox over IMAP+SMTP.", "requires_imap": True, "config_schema": imap_schema()},
+    {"slug": "imap", "name": "IMAP / SMTP", "kind": "email", "description": "Generic mailbox over IMAP+SMTP.", "requires_imap": True, "adapter_status": "ready", "config_schema": imap_schema()},
     # Valuation / photography / e-sign / accounting / tour
     {"slug": "iazi", "name": "IAZI", "kind": "valuation", "description": "CH property valuation API.", "requires_api_key": True, "config_schema": api_key_schema()},
     {"slug": "backbone", "name": "Backbone", "kind": "photography", "description": "Real-estate photography booking.", "requires_api_key": True, "config_schema": api_key_schema()},
@@ -86,6 +86,13 @@ PROVIDERS = [
     {"slug": "salesforce", "name": "Salesforce", "kind": "other", "description": "Outbound CRM sync — Contact/Lead/Opportunity.", "requires_oauth": True, "config_schema": [{"key": "client_id", "label": "Connected App client ID", "type": "text", "required": True}, {"key": "client_secret", "label": "Client secret", "type": "password", "required": True}, {"key": "instance_url", "label": "Instance URL", "type": "text", "required": True}]},
     {"slug": "dynamics", "name": "Microsoft Dynamics 365", "kind": "other", "description": "Outbound CRM sync — Dataverse contact/lead.", "requires_oauth": True, "config_schema": [{"key": "client_id", "label": "Azure AD client ID", "type": "text", "required": True}, {"key": "client_secret", "label": "Client secret", "type": "password", "required": True}, {"key": "resource_url", "label": "Dataverse URL", "type": "text", "required": True}]},
     {"slug": "zapier", "name": "Zapier", "kind": "other", "description": "Inbound via OpenAPI key + webhooks (real); outbound push stub.", "requires_api_key": True, "config_schema": [{"key": "catch_hook_url", "label": "Catch-hook URL", "type": "text", "required": False}]},
+    # Speech-to-text (B3 voice commands). Real adapter ships in apps/integrations/adapters/whisper.py.
+    {"slug": "whisper", "name": "Whisper (speech-to-text)", "kind": "ai", "description": "Audio transcription for voice notes / voice commands.", "requires_api_key": True, "adapter_status": "ready", "config_schema": [{"key": "api_key", "label": "API key", "type": "password", "required": True}, {"key": "model", "label": "Model", "type": "text", "required": False, "placeholder": "whisper-1"}]},
+    # Social media publishing (C2). Honest stubs: caption + hero-photo pipeline +
+    # credential UI + IntegrationGate are real; adapter body needs partner OAuth app review.
+    {"slug": "linkedin", "name": "LinkedIn", "kind": "social", "description": "Publish listings to a LinkedIn Company Page.", "requires_oauth": True, "config_schema": [{"key": "organization_urn", "label": "Organization URN", "type": "text", "required": True}, {"key": "access_token", "label": "OAuth access token", "type": "password", "required": True}]},
+    {"slug": "instagram", "name": "Instagram", "kind": "social", "description": "Publish image posts to an Instagram Business account.", "requires_oauth": True, "config_schema": [{"key": "ig_user_id", "label": "Instagram Business account ID", "type": "text", "required": True}, {"key": "access_token", "label": "Page access token", "type": "password", "required": True}]},
+    {"slug": "facebook", "name": "Facebook", "kind": "social", "description": "Publish photo posts to a Facebook Page.", "requires_oauth": True, "config_schema": [{"key": "page_id", "label": "Facebook Page ID", "type": "text", "required": True}, {"key": "access_token", "label": "Page access token", "type": "password", "required": True}]},
 ]
 
 
