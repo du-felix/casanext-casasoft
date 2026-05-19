@@ -98,6 +98,21 @@ def create_viewing(request: HttpRequest, payload: ViewingIn):
         agent=request.user,
         **payload.dict(),
     )
+    from apps.contacts.activity import log as log_activity
+
+    log_activity(
+        v.contact_id,
+        "viewing",
+        f"Viewing scheduled — {v.scheduled_at:%Y-%m-%d %H:%M}",
+        related_property_id=v.property_id,
+        occurred_at=v.scheduled_at,
+        user=request.user,
+    )
+    try:
+        from apps.openapi.events import emit
+        emit(v.agency_id, "viewing.created", {"id": v.id, "property_id": v.property_id})
+    except Exception:  # noqa: BLE001
+        pass
     return _viewing_dict(v)
 
 

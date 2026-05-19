@@ -114,14 +114,34 @@ def create_lead(request: HttpRequest, payload: LeadIn):
         assigned_to=request.user,
         **payload.dict(),
     )
+    try:
+        from apps.openapi.events import emit
+        emit(lead.agency_id, "lead.created", {"id": lead.id, "stage": lead.stage})
+    except Exception:  # noqa: BLE001
+        pass
     return _lead_dict(lead)
 
 
 @router.patch("/{lead_id}/stage", response=LeadOut)
 def update_stage(request: HttpRequest, lead_id: int, payload: StageUpdate):
     lead = get_object_or_404(Lead, pk=lead_id)
+    previous = lead.stage
     lead.stage = payload.stage
     lead.save(update_fields=["stage", "updated_at"])
+    from apps.contacts.activity import log as log_activity
+
+    log_activity(
+        lead.contact_id,
+        "status_change",
+        f"Lead stage: {previous} → {payload.stage}",
+        related_property_id=lead.property_id,
+        user=request.user,
+    )
+    try:
+        from apps.openapi.events import emit
+        emit(lead.agency_id, "lead.stage_changed", {"id": lead.id, "stage": lead.stage, "previous": previous})
+    except Exception:  # noqa: BLE001
+        pass
     return _lead_dict(lead)
 
 

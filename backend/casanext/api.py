@@ -13,10 +13,12 @@ from apps.ai.api import router as ai_router
 from apps.documents.api import router as documents_router
 from apps.integrations.api import router as integrations_router
 from apps.leads.api import router as leads_router
+from apps.public.api import router as public_router
 from apps.reports.api import router as reports_router
 from apps.properties.api import router as properties_router
 from apps.tasks.api import router as tasks_router
 from apps.viewings.api import router as viewings_router
+from apps.openapi.management_api import router as developer_router
 
 api = NinjaAPI(
     title="Casanext API",
@@ -26,6 +28,10 @@ api = NinjaAPI(
 
 # Auth doesn't require auth itself (it's the entry point)
 api.add_router("/auth", auth_router)
+
+# Public surface — intentionally UNAUTHENTICATED, read-only, agency-scoped by
+# slug, per-IP rate-limited (apps.public). Do not add django_auth here.
+api.add_router("/public", public_router)
 
 # All other routers require session auth
 api.add_router("/agencies", agencies_router, auth=django_auth)
@@ -41,3 +47,6 @@ api.add_router("/exports", exports_router, auth=django_auth)
 api.add_router("/integrations", integrations_router, auth=django_auth)
 api.add_router("/ai", ai_router, auth=django_auth)
 api.add_router("/reports", reports_router, auth=django_auth)
+# Developer settings (API key + webhook management) — session auth,
+# used by Settings → Developer tab in the SPA.
+api.add_router("/developer", developer_router, auth=django_auth)

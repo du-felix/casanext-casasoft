@@ -1283,3 +1283,316 @@ function SecurityTab() {
   )
 }
 
+// ---------------------------------------------------------------------------
+// Developer tab — API keys + webhooks + OpenAPI docs link
+// ---------------------------------------------------------------------------
+
+const ALL_SCOPES = [
+  'contacts:read', 'contacts:write',
+  'properties:read', 'properties:write',
+  'leads:read', 'leads:write',
+]
+
+const EVENT_OPTIONS = [
+  'contact.created',
+  'contact.updated',
+  'lead.created',
+  'lead.stage_changed',
+  'viewing.created',
+]
+
+interface ApiKeyRow {
+  id: number
+  name: string
+  prefix: string
+  scopes: string[]
+  last_used_at: string | null
+  created_at: string
+  revoked: boolean
+}
+
+interface WebhookRow {
+  id: number
+  url: string
+  events: string[]
+  active: boolean
+  created_at: string
+}
+
+function DeveloperTab() {
+  const keysQ = useQuery({
+    queryKey: ['developer', 'keys'],
+    queryFn: async () => (await api.get<ApiKeyRow[]>('/developer/keys')).data,
+  })
+  const webhooksQ = useQuery({
+    queryKey: ['developer', 'webhooks'],
+    queryFn: async () => (await api.get<WebhookRow[]>('/developer/webhooks')).data,
+  })
+
+  const createKey = useCreateApiKey()
+  const revokeKey = useRevokeApiKey()
+  const createWebhook = useCreateWebhook()
+  const deleteWebhook = useDeleteWebhook()
+
+  // New key form
+  const [keyName, setKeyName] = useState('')
+  const [keyScopes, setKeyScopes] = useState<string[]>(['contacts:read'])
+  const [newKeySecret, setNewKeySecret] = useState<string | null>(null)
+  const [copiedKey, setCopiedKey] = useState(false)
+
+  // New webhook form
+  const [whUrl, setWhUrl] = useState('')
+  const [whEvents, setWhEvents] = useState<string[]>(['contact.created'])
+
+  function toggleScope(s: string) {
+    setKeyScopes((prev) => prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s])
+  }
+
+  function toggleEvent(e: string) {
+    setWhEvents((prev) => prev.includes(e) ? prev.filter((x) => x !== e) : [...prev, e])
+  }
+
+  async function handleCreateKey() {
+    if (!keyName.trim()) return
+    const result = await createKey.mutateAsync({ name: keyName.trim(), scopes: keyScopes })
+    setNewKeySecret(result.key)
+    setKeyName('')
+    setKeyScopes(['contacts:read'])
+  }
+
+  async function handleCopyKey() {
+    if (!newKeySecret) return
+    await navigator.clipboard.writeText(newKeySecret)
+    setCopiedKey(true)
+    setTimeout(() => setCopiedKey(false), 2000)
+  }
+
+  async function handleCreateWebhook() {
+    if (!whUrl.trim() || whEvents.length === 0) return
+    await createWebhook.mutateAsync({ url: whUrl.trim(), events: whEvents })
+    setWhUrl('')
+    setWhEvents(['contact.created'])
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* OpenAPI docs link */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Code2 className="h-5 w-5 text-[var(--clay)]" /> Open Integration API
+          </CardTitle>
+          <CardDescription>
+            A versioned REST API at <code className="font-mono text-xs">/api/v1/</code> for
+            third-party integrations (HubSpot, Salesforce, Zapier, Make, …). Authenticated
+            with API keys — no session cookie required.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <a
+            href="/api/v1/docs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors hover:border-[var(--clay)] hover:text-[var(--clay)]"
+          >
+            <ExternalLink className="h-4 w-4" />
+            Open API docs (Swagger UI)
+          </a>
+          <span className="mx-3 text-muted-foreground text-sm">·</span>
+          <a
+            href="/api/v1/openapi.json"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 text-sm text-[var(--clay)] hover:underline"
+          >
+            <ExternalLink className="h-4 w-4" />
+            openapi.json
+          </a>
+        </CardContent>
+      </Card>
+
+      {/* New key revealed banner */}
+      {newKeySecret && (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+          <div className="mb-2 text-sm font-medium text-emerald-800 dark:text-emerald-300">
+            API key generated — copy it now. It will not be shown again.
+          </div>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 rounded bg-white px-3 py-2 font-mono text-xs break-all border dark:bg-zinc-900">
+              {newKeySecret}
+            </code>
+            <Button size="sm" variant="outline" onClick={handleCopyKey}>
+              {copiedKey ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+            </Button>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="mt-2 text-xs text-muted-foreground"
+            onClick={() => setNewKeySecret(null)}
+          >
+            I've copied it, dismiss
+          </Button>
+        </div>
+      )}
+
+      {/* API keys */}
+      <Card>
+        <CardHeader>
+          <CardTitle>API keys</CardTitle>
+          <CardDescription>Keys authenticate requests to <code className="font-mono text-xs">/api/v1/</code> using <code className="font-mono text-xs">Authorization: Bearer &lt;key&gt;</code></CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Create form */}
+          <div className="rounded-md border bg-muted/20 p-4 space-y-3">
+            <div className="text-sm font-medium">Generate new key</div>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Key name (e.g. HubSpot integration)"
+                value={keyName}
+                onChange={(e) => setKeyName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleCreateKey() }}
+              />
+              <Button
+                onClick={handleCreateKey}
+                disabled={!keyName.trim() || keyScopes.length === 0 || createKey.isPending}
+                className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)] shrink-0"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                {createKey.isPending ? 'Generating…' : 'Generate'}
+              </Button>
+            </div>
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground">Scopes</div>
+              <div className="flex flex-wrap gap-2">
+                {ALL_SCOPES.map((s) => (
+                  <label key={s} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={keyScopes.includes(s)}
+                      onChange={() => toggleScope(s)}
+                    />
+                    <code className="font-mono">{s}</code>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Key list */}
+          {keysQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {(keysQ.data || []).length === 0 && !keysQ.isLoading && (
+            <p className="text-sm text-muted-foreground">No API keys yet.</p>
+          )}
+          {(keysQ.data || []).map((k) => (
+            <div key={k.id} className="flex items-center gap-3 rounded-md border p-3">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm">{k.name}</span>
+                  <code className="font-mono text-xs text-muted-foreground">{k.prefix}…</code>
+                </div>
+                <div className="flex gap-1 mt-1 flex-wrap">
+                  {(k.scopes || []).map((s) => (
+                    <Badge key={s} variant="outline" className="text-[10px] font-mono">{s}</Badge>
+                  ))}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  Created {new Date(k.created_at).toLocaleDateString()}
+                  {k.last_used_at && ` · Last used ${new Date(k.last_used_at).toLocaleDateString()}`}
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-600 shrink-0"
+                onClick={() => { if (confirm(`Revoke key "${k.name}"?`)) revokeKey.mutate(k.id) }}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Webhooks */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Webhooks</CardTitle>
+          <CardDescription>
+            Casanext POSTs HMAC-SHA256-signed events to your endpoint when contacts, leads,
+            or viewings are created or updated.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Create form */}
+          <div className="rounded-md border bg-muted/20 p-4 space-y-3">
+            <div className="text-sm font-medium">Add webhook</div>
+            <Input
+              placeholder="https://your-service.com/webhook"
+              value={whUrl}
+              onChange={(e) => setWhUrl(e.target.value)}
+            />
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground">Events to subscribe</div>
+              <div className="flex flex-wrap gap-2">
+                {EVENT_OPTIONS.map((e) => (
+                  <label key={e} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={whEvents.includes(e)}
+                      onChange={() => toggleEvent(e)}
+                    />
+                    <code className="font-mono">{e}</code>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <Button
+              onClick={handleCreateWebhook}
+              disabled={!whUrl.trim() || whEvents.length === 0 || createWebhook.isPending}
+              className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              {createWebhook.isPending ? 'Adding…' : 'Add webhook'}
+            </Button>
+          </div>
+
+          {/* Webhook list */}
+          {webhooksQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {(webhooksQ.data || []).length === 0 && !webhooksQ.isLoading && (
+            <p className="text-sm text-muted-foreground">No webhooks configured.</p>
+          )}
+          {(webhooksQ.data || []).map((w) => (
+            <div key={w.id} className="flex items-start gap-3 rounded-md border p-3">
+              <div className="flex-1 min-w-0">
+                <code className="font-mono text-xs break-all">{w.url}</code>
+                <div className="flex gap-1 mt-1 flex-wrap">
+                  {(w.events || []).map((e) => (
+                    <Badge key={e} variant="outline" className="text-[10px] font-mono">{e}</Badge>
+                  ))}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  Added {new Date(w.created_at).toLocaleDateString()}
+                  <Badge
+                    className={`ml-2 text-[10px] ${w.active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400' : 'bg-zinc-100 text-zinc-700'}`}
+                  >
+                    {w.active ? 'active' : 'paused'}
+                  </Badge>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-600 shrink-0"
+                onClick={() => { if (confirm('Delete this webhook?')) deleteWebhook.mutate(w.id) }}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
