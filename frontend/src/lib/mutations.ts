@@ -227,3 +227,93 @@ export function useCreateSearchProfile(contactId: number) {
     },
   })
 }
+
+// E4 — Mortgage CRUD
+export function useCreateMortgage(contactId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      lender?: string
+      amount?: number | null
+      rate?: number | null
+      term_end?: string | null
+      notes?: string
+    }) => {
+      const res = await api.post(`/contacts/${contactId}/mortgages`, payload)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['mortgages', contactId] })
+      toast.success('Mortgage added')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not save mortgage.')
+    },
+  })
+}
+
+export function useUpdateMortgage(contactId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...payload
+    }: {
+      id: number
+      lender?: string
+      amount?: number | null
+      rate?: number | null
+      term_end?: string | null
+      notes?: string
+    }) => {
+      const res = await api.patch(`/contacts/${contactId}/mortgages/${id}`, payload)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['mortgages', contactId] })
+      toast.success('Mortgage updated')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not update mortgage.')
+    },
+  })
+}
+
+export function useDeleteMortgage(contactId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (mortgageId: number) => {
+      const res = await api.delete(`/contacts/${contactId}/mortgages/${mortgageId}`)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['mortgages', contactId] })
+      toast.success('Mortgage deleted')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not delete mortgage.')
+    },
+  })
+}
+
+// E4 — DSG self-service token
+export function useMintDsgToken(contactId: number) {
+  return useMutation({
+    mutationFn: async () => {
+      const res = await api.post<{ token: string; url: string }>(
+        `/contacts/${contactId}/dsg-token`,
+      )
+      return res.data
+    },
+    onSuccess: (data) => {
+      const fullUrl = `${window.location.origin}/api${data.url}`
+      navigator.clipboard.writeText(fullUrl).catch(() => {})
+      toast.success('Self-service link copied to clipboard', {
+        description: 'Contact can use this link to review and update their data.',
+      })
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not generate link.')
+    },
+  })
+}

@@ -189,6 +189,20 @@ export interface SearchProfile {
   notes: string
   notify_email: boolean
   notify_in_app: boolean
+  // E4: optional GeoJSON Polygon — null means no geo restriction
+  polygon_geojson: Record<string, unknown> | null
+}
+
+// E4 — ContactMortgage
+export interface ContactMortgage {
+  id: number
+  lender: string
+  amount: string | null
+  rate: string | null
+  term_end: string | null
+  notes: string
+  created_at: string
+  updated_at: string
 }
 
 export interface ContactActivity {

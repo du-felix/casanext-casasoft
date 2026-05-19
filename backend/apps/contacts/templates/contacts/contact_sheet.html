@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ contact.display_name }} — Address Sheet</title>
+  <style>
+    /* Geist system stack — WeasyPrint renders at print resolution */
+    @import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap");
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Geist", "Inter", ui-sans-serif, system-ui, sans-serif;
+      font-size: 11pt;
+      line-height: 1.55;
+      color: #1a1a1a;
+      background: #fff;
+      padding: 24mm 20mm;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      border-bottom: 2px solid oklch(0.56 0.21 285 / 1);
+      padding-bottom: 8pt;
+      margin-bottom: 16pt;
+    }
+    .header .name {
+      font-size: 18pt;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .header .kind-badge {
+      font-size: 8pt;
+      font-weight: 500;
+      padding: 3pt 7pt;
+      border-radius: 4pt;
+      background: oklch(0.94 0.04 285 / 1);
+      color: oklch(0.40 0.18 285 / 1);
+      text-transform: capitalize;
+    }
+    .header .meta {
+      font-size: 8pt;
+      color: #666;
+      text-align: right;
+      line-height: 1.6;
+    }
+
+    /* Section */
+    .section { margin-bottom: 14pt; }
+    .section-title {
+      font-size: 7.5pt;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 6pt;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4pt 12pt;
+    }
+    .field-label {
+      font-size: 7.5pt;
+      color: #888;
+      margin-bottom: 1pt;
+    }
+    .field-value {
+      font-size: 10pt;
+    }
+
+    /* Consent badges */
+    .badge {
+      display: inline-block;
+      font-size: 7.5pt;
+      font-weight: 500;
+      padding: 2pt 6pt;
+      border-radius: 3pt;
+    }
+    .badge-yes { background: #dcfce7; color: #166534; }
+    .badge-no  { background: #f3f4f6; color: #6b7280; }
+
+    /* Notes */
+    .notes-block {
+      background: #f9fafb;
+      border-radius: 4pt;
+      padding: 8pt 10pt;
+      font-size: 9pt;
+      white-space: pre-wrap;
+      color: #374151;
+    }
+
+    /* Footer */
+    .footer {
+      position: fixed;
+      bottom: 14mm;
+      left: 20mm;
+      right: 20mm;
+      font-size: 7.5pt;
+      color: #aaa;
+      border-top: 1px solid #e5e7eb;
+      padding-top: 4pt;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <div class="name">{{ contact.display_name }}</div>
+      {% if contact.company_name and contact.first_name %}
+        <div style="font-size:10pt;color:#555;margin-top:2pt;">{{ contact.company_name }}</div>
+      {% endif %}
+    </div>
+    <div class="meta">
+      <div class="kind-badge">{{ contact.get_kind_display }}</div>
+      <div style="margin-top:4pt;">ID {{ contact.id }}</div>
+      <div>{{ agency.name }}</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Contact</div>
+    <div class="grid-2">
+      <div>
+        <div class="field-label">Email</div>
+        <div class="field-value">{{ contact.email|default:"—" }}</div>
+      </div>
+      <div>
+        <div class="field-label">Phone</div>
+        <div class="field-value">{{ contact.phone|default:"—" }}</div>
+      </div>
+      <div>
+        <div class="field-label">Mobile</div>
+        <div class="field-value">{{ contact.mobile|default:"—" }}</div>
+      </div>
+      <div>
+        <div class="field-label">Language</div>
+        <div class="field-value">{{ contact.language|upper }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Address</div>
+    <div class="grid-2">
+      <div>
+        <div class="field-label">Street</div>
+        <div class="field-value">{{ contact.street|default:"—" }}</div>
+      </div>
+      <div>
+        <div class="field-label">ZIP / City</div>
+        <div class="field-value">{{ contact.zip_code }} {{ contact.city }}</div>
+      </div>
+      <div>
+        <div class="field-label">Country</div>
+        <div class="field-value">{{ contact.country }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Personal</div>
+    <div class="grid-2">
+      <div>
+        <div class="field-label">Birthday</div>
+        <div class="field-value">{{ contact.birthdate|date:"d.m.Y"|default:"—" }}</div>
+      </div>
+      <div>
+        <div class="field-label">Nationality</div>
+        <div class="field-value">{{ contact.nationality|default:"—" }}</div>
+      </div>
+      <div>
+        <div class="field-label">Source</div>
+        <div class="field-value">{{ contact.source|default:"—" }}</div>
+      </div>
+      <div>
+        <div class="field-label">Status</div>
+        <div class="field-value" style="text-transform:capitalize;">{{ contact.status }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Compliance</div>
+    <div class="grid-2">
+      <div>
+        <div class="field-label">GDPR consent</div>
+        <div class="field-value">
+          {% if contact.gdpr_consent %}
+            <span class="badge badge-yes">Given{% if contact.gdpr_consent_at %} {{ contact.gdpr_consent_at|date:"d.m.Y" }}{% endif %}</span>
+          {% else %}
+            <span class="badge badge-no">Not given</span>
+          {% endif %}
+        </div>
+      </div>
+      <div>
+        <div class="field-label">Newsletter</div>
+        <div class="field-value">
+          {% if contact.newsletter_opt_in %}
+            <span class="badge badge-yes">Opted in</span>
+          {% else %}
+            <span class="badge badge-no">Not subscribed</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if contact.notes %}
+  <div class="section">
+    <div class="section-title">Notes</div>
+    <div class="notes-block">{{ contact.notes }}</div>
+  </div>
+  {% endif %}
+
+  <div class="footer">
+    <span>Generated {{ generated_at }} by {{ agency.name }}</span>
+    <span>Casanext CRM</span>
+  </div>
+
+</body>
+</html>
