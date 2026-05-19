@@ -115,6 +115,24 @@ class ReconciledApiTests(TestCase):
         self.assertTrue(after[intent]["enabled"])
         self.assertEqual(after[intent]["tone"], "warm")
 
+    def test_c1_smart_listing_public(self):
+        """C1: public persona Smart-Listing (unauth) — SmartListingCache +
+        honest no-AI fallback narrative (tests are hermetic → no provider)."""
+        pub = Client()
+        props = self._get("/api/properties/?limit=50")
+        items = props.get("items", props) if isinstance(props, dict) else props
+        active = next((p for p in items if p.get("status") == "active"), items[0])
+        r = pub.get(
+            f"/api/public/listing/alpine-immobilien/{active['id']}?persona=investor"
+        )
+        self.assertEqual(r.status_code, 200, r.content[:200])
+        d = r.json()
+        self.assertEqual(d["persona"], "investor")
+        self.assertFalse(d["ai_configured"])  # hermetic test → honest fallback
+        self.assertGreaterEqual(d["view_count"], 1)
+        self.assertIn("summary", d["narrative"])
+        self.assertIn("sections", d["narrative"])
+
     def test_email_adapter_status_honest(self):
         # No email integration in test → must report not configured, not error.
         st = self._get("/api/communications/email-adapter-status")
