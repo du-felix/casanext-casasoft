@@ -25,6 +25,7 @@ import {
   TrendingUp,
   ShieldCheck,
   LineChart,
+  KeyRound,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSidebarCollapsed } from '@/lib/sidebar-state'
@@ -67,6 +68,7 @@ export const NAV_SECTIONS = [
       { to: '/documents', label: 'Documents', icon: FileText },
       { to: '/tasks', label: 'Tasks', icon: ListTodo },
       { to: '/mandates', label: 'Mandates', icon: FileSignature },
+      { to: '/tenancies', label: 'Tenancies', icon: KeyRound },
     ],
   },
   {

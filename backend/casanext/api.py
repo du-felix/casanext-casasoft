@@ -20,6 +20,8 @@ from apps.leads.api import router as leads_router
 from apps.reports.api import router as reports_router
 from apps.properties.api import router as properties_router
 from apps.public.api import router as public_router
+from apps.tenancies.api import router as tenancies_router
+from apps.tenancies.public_api import rent_public_router
 from apps.tasks.api import router as tasks_router
 from apps.viewings.api import router as viewings_router
 
@@ -52,7 +54,15 @@ api.add_router("/agent", agent_router, auth=django_auth)
 api.add_router("/acquisition", acquisition_router, auth=django_auth)
 api.add_router("/compliance", compliance_router, auth=django_auth)
 
+api.add_router("/tenancies", tenancies_router, auth=django_auth)
+
 # PUBLIC — buyer-side concierge on listing pages. Mounted WITHOUT django_auth
 # on purpose: anonymous website visitors must reach it. Endpoint is throttled
 # per-IP and only ever reads one property + its agency (server-built context).
 api.add_router("/public", public_router)
+
+# PUBLIC — rental vacancy board + online application + tenant/owner portal.
+# Mounted WITHOUT django_auth: anonymous applicants and token holders must
+# reach it. Rate-limited per-IP. Does NOT share a prefix with /public to keep
+# the two surfaces independently extensible.
+api.add_router("/rent", rent_public_router)

@@ -775,6 +775,71 @@ class Command(BaseCommand):
             )
 
         self.stdout.write(self.style.SUCCESS("✓ Templates, messages, campaigns, documents"))
+
+        # ----- G5: Tenancies (property-management vertical) -----
+        # Small, additive block — guarded so it never breaks the rest of the seed.
+        # Creates 3 tenancy rows (2 active, 1 vacant) for existing seeded properties.
+        try:
+            from apps.tenancies.models import Tenancy, TenancyStatus  # noqa: PLC0415
+
+            rent_props = [p for p in properties if p.offer_type == "rent"][:5] or properties[:5]
+            tenant_contacts = [
+                c for c in contacts if c.kind in (Contact.Kind.TENANT, Contact.Kind.BUYER)
+            ][:4] or contacts[:4]
+
+            tenancy_rows = [
+                # Tenancy 1 — active lease
+                dict(
+                    property=rent_props[0],
+                    tenant_contact=tenant_contacts[0] if tenant_contacts else None,
+                    start_date=timezone.now().date() - timedelta(days=180),
+                    end_date=timezone.now().date() + timedelta(days=185),
+                    rent=Decimal("2400.00"),
+                    deposit=Decimal("4800.00"),
+                    status=TenancyStatus.ACTIVE,
+                    notes="Seeded active tenancy — Faker seed 42.",
+                ),
+                # Tenancy 2 — notice given
+                dict(
+                    property=rent_props[1] if len(rent_props) > 1 else rent_props[0],
+                    tenant_contact=tenant_contacts[1] if len(tenant_contacts) > 1 else None,
+                    start_date=timezone.now().date() - timedelta(days=365),
+                    end_date=timezone.now().date() + timedelta(days=60),
+                    rent=Decimal("1950.00"),
+                    deposit=Decimal("3900.00"),
+                    status=TenancyStatus.NOTICE,
+                    notes="Seeded notice tenancy — tenant gave 3-month notice.",
+                ),
+                # Tenancy 3 — vacant (no tenant)
+                dict(
+                    property=rent_props[2] if len(rent_props) > 2 else rent_props[0],
+                    tenant_contact=None,
+                    start_date=timezone.now().date(),
+                    end_date=None,
+                    rent=Decimal("2200.00"),
+                    deposit=None,
+                    status=TenancyStatus.VACANT,
+                    notes="Seeded vacant tenancy — accepting applications.",
+                ),
+            ]
+
+            created_count = 0
+            for td in tenancy_rows:
+                exists = Tenancy.objects.filter(
+                    agency=agency,
+                    property=td["property"],
+                    status=td["status"],
+                ).exists()
+                if not exists:
+                    Tenancy.objects.create(agency=agency, **td)
+                    created_count += 1
+
+            self.stdout.write(self.style.SUCCESS(f"✓ {created_count} tenancy rows (G5)"))
+        except Exception as exc:  # noqa: BLE001
+            self.stdout.write(
+                self.style.WARNING(f"⚠ G5 tenancy seed skipped (app not yet migrated?): {exc}")
+            )
+
         self.stdout.write(
             self.style.SUCCESS(
                 "\nDone! Sign in with:\n"
