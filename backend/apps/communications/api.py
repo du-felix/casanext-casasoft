@@ -260,6 +260,18 @@ def reply_to_message(request: HttpRequest, message_id: int, payload: ReplyIn):
     )
     m.replied = True
     m.save(update_fields=["replied"])
+
+    # Auto-log the reply on the contact's timeline (A2).
+    from apps.contacts.activity import log
+
+    log(
+        contact_id=m.contact_id,
+        kind="email",
+        title=f"Replied: {payload.subject or f'Re: {m.subject}'}",
+        body=payload.body,
+        related_property=m.related_property_id,
+        user=request.user if request.user.is_authenticated else None,
+    )
     return {"ok": True, "replied": True}
 
 

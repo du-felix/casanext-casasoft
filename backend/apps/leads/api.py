@@ -119,9 +119,27 @@ def create_lead(request: HttpRequest, payload: LeadIn):
 
 @router.patch("/{lead_id}/stage", response=LeadOut)
 def update_stage(request: HttpRequest, lead_id: int, payload: StageUpdate):
-    lead = get_object_or_404(Lead, pk=lead_id)
+    lead = get_object_or_404(
+        Lead.objects.select_related("contact", "property"), pk=lead_id
+    )
+    old_stage = lead.stage
     lead.stage = payload.stage
     lead.save(update_fields=["stage", "updated_at"])
+
+    if payload.stage != old_stage:
+        from apps.contacts.activity import log
+        from .models import Stage
+
+        labels = dict(Stage.choices)
+        log(
+            contact_id=lead.contact_id,
+            kind="status_change",
+            title=f"Lead stage: {labels.get(old_stage, old_stage)} → "
+            f"{labels.get(lead.stage, lead.stage)}",
+            body=lead.title,
+            related_property=lead.property_id,
+            user=request.user,
+        )
     return _lead_dict(lead)
 
 
