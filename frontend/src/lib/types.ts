@@ -397,3 +397,25 @@ export interface SmartListingPublic {
   view_count: number
   narrative: SmartListingNarrative
 }
+
+/** D1 — public GEO website settings (GET/PATCH /agencies/website-settings). */
+export interface WebsiteFaqItem {
+  q: string
+  a: string
+}
+
+export type WebsiteListingMode = 'all_active' | 'selected'
+
+export interface WebsiteSettings {
+  enabled: boolean
+  headline: string
+  bio: string
+  faq_json: WebsiteFaqItem[]
+  listing_mode: WebsiteListingMode
+  selected_property_ids: number[]
+  custom_domain: string
+  /** Server-computed count of listings that would be public. */
+  public_listing_count: number
+  /** e.g. "/a/<slug>/" — the UI builds the preview link from this. */
+  public_url_path: string
+}

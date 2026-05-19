@@ -5,6 +5,7 @@ import type {
   PropertyListItem,
   SmartListingPersona,
   SmartListingPublic,
+  WebsiteSettings,
 } from './types'
 
 interface CreateOptions {
@@ -510,6 +511,42 @@ export function useSmartListingPreview(
         { params: { persona } },
       )
       return res.data
+    },
+  })
+}
+
+/* ------------------------------------------------------------------ */
+/* D1 — Public GEO website settings                                    */
+/* ------------------------------------------------------------------ */
+
+/** Current agency's public-website configuration. */
+export function useWebsiteSettings() {
+  return useQuery<WebsiteSettings>({
+    queryKey: ['website-settings'],
+    queryFn: async () =>
+      (await api.get<WebsiteSettings>('/agencies/website-settings')).data,
+  })
+}
+
+/** PATCH the public-website configuration (toggle, bio, FAQ, listing mode). */
+export function useUpdateWebsiteSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: Partial<WebsiteSettings>) => {
+      const res = await api.patch<WebsiteSettings>(
+        '/agencies/website-settings',
+        payload,
+      )
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['website-settings'] })
+      toast.success('Public website settings saved')
+    },
+    onError: (err: any) => {
+      toast.error(
+        err?.response?.data?.detail || 'Could not save website settings.',
+      )
     },
   })
 }
