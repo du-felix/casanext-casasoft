@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from './api'
+import type { SmartListingPersona, SmartListingPublic } from './types'
 
 interface CreateOptions {
   invalidates: string[][] // list of queryKeys to invalidate
@@ -224,6 +225,35 @@ export function useCreateSearchProfile(contactId: number) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['contact', String(contactId)] })
       toast.success('Search profile added')
+    },
+  })
+}
+
+// ---- Smart Listing (C1) ---------------------------------------------------
+
+/**
+ * Loads (and warms) the persona-tailored public listing payload. Hits the
+ * same PUBLIC endpoint the visitor page uses, so the in-app preview is the
+ * real thing — not a mock. Each call also bumps the server view counter, so
+ * we only fetch when a property + persona is actually selected.
+ */
+export function useSmartListingPreview(
+  agencySlug: string | undefined,
+  propertyId: number | null,
+  persona: SmartListingPersona,
+) {
+  return useQuery<SmartListingPublic>({
+    queryKey: ['smart-listing', agencySlug, propertyId, persona],
+    enabled: Boolean(agencySlug && propertyId),
+    retry: 0,
+    queryFn: async () => {
+      const res = await api.get<SmartListingPublic>(
+        `/public/listing/${encodeURIComponent(
+          agencySlug as string,
+        )}/${propertyId}`,
+        { params: { persona } },
+      )
+      return res.data
     },
   })
 }
