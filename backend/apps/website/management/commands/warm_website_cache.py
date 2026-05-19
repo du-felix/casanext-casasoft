@@ -22,6 +22,7 @@ The prose_json column is the seam; leave it NULL until the AI enrichment pass.
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.agencies.models import Agency
+from apps.projects.models import Project
 from apps.properties.models import PropertyMedia, PropertyStatus, Property
 from apps.website.models import WebsiteConfig, WebsitePageCache
 
@@ -49,6 +50,30 @@ def _listing_summary(prop: Property, agency: Agency) -> str:
     if prop.description:
         short = prop.description[:200].strip()
         if len(prop.description) > 200:
+            short += "…"
+        return base + " " + short
+    return base
+
+
+def _project_summary(project: Project) -> str:
+    """Deterministic one-paragraph project summary — no LLM."""
+    parts = [project.name]
+    if project.get_status_display():
+        parts.append(project.get_status_display())
+    if project.city:
+        parts.append(f"in {project.city}")
+        if project.zip_code:
+            parts.append(f"({project.zip_code})")
+    unit_count = project.properties.count()
+    available = project.properties.filter(status=PropertyStatus.ACTIVE).count()
+    if unit_count:
+        parts.append(f"— {unit_count} unit(s), {available} available")
+    if project.completion_date:
+        parts.append(f"completion {project.completion_date.strftime('%B %Y')}")
+    base = ", ".join(parts) + "."
+    if project.description:
+        short = project.description[:200].strip()
+        if len(project.description) > 200:
             short += "…"
         return base + " " + short
     return base
@@ -139,8 +164,26 @@ class Command(BaseCommand):
                     lc.save(update_fields=["summary", "updated_at"])
                 total_rows += 1
 
+            # G2: project microsite pages
+            projects = list(
+                Project.objects.filter(agency=agency).prefetch_related("properties")
+            )
+            for project in projects:
+                project_path = f"/a/{agency.slug}/project/{project.slug}/"
+                proj_summary = _project_summary(project)
+                pc, pc_created = WebsitePageCache.objects.get_or_create(
+                    agency=agency,
+                    path=project_path,
+                    defaults={"summary": proj_summary},
+                )
+                if force and not pc_created:
+                    pc.summary = proj_summary
+                    pc.save(update_fields=["summary", "updated_at"])
+                total_rows += 1
+
             self.stdout.write(
-                f"  {agency.name} ({agency.slug}): {len(listings)} listing(s) warmed."
+                f"  {agency.name} ({agency.slug}): {len(listings)} listing(s), "
+                f"{len(projects)} project(s) warmed."
             )
 
         self.stdout.write(

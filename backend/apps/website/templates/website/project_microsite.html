@@ -1,0 +1,304 @@
+{% extends "website/base.html" %}
+
+{% block description %}{{ project.name }}{% if project.city %} in {{ project.city }}{% endif %} — {{ units_available }} unit(s) available{% if project.total_units %} of {{ project.total_units }} total{% endif %}. {{ agency.name }}.{% endblock %}
+
+{% block og_extra %}
+{% if hero_url %}
+<meta property="og:image" content="{{ hero_url }}" />
+{% endif %}
+<meta property="og:description" content="{{ project.name }}{% if project.city %} — {{ project.city }}{% endif %}. {{ units_available }} available, {{ units_reserved }} reserved, {{ units_sold }} sold." />
+<meta property="og:type" content="website" />
+{% endblock %}
+
+{% block head_extra %}
+<!-- JSON-LD: Residence + Offer per unit (G2) -->
+<script type="application/ld+json">{{ jsonld }}</script>
+
+<style>
+  /* ── Unit availability grid ── */
+  .unit-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+  }
+
+  /* Status badge tones for units */
+  .badge-available  { background: oklch(0.92 0.09 145); color: oklch(0.32 0.13 145); }
+  .badge-reserved   { background: oklch(0.94 0.09 70);  color: oklch(0.38 0.14 70);  }
+  .badge-sold       { background: oklch(0.92 0.05 30);  color: oklch(0.38 0.10 30);  }
+  .badge-coming-soon{ background: var(--clay-soft);     color: var(--clay);           }
+  .badge-muted      { background: oklch(0.93 0 0);      color: var(--text-muted);     }
+
+  /* Unit card overlay for non-available units */
+  .unit-unavailable .photo-aspect { opacity: 0.55; }
+  .unit-unavailable .card-title   { color: var(--text-muted); }
+
+  /* Summary bar */
+  .availability-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    padding: 1rem 1.25rem;
+    background: var(--clay-soft);
+    border-radius: var(--radius);
+    margin-bottom: 2rem;
+  }
+  .availability-bar .av-item { display: flex; align-items: center; gap: 0.5rem; }
+  .availability-bar .av-count {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--clay);
+  }
+  .availability-bar .av-label { font-size: 0.82rem; color: var(--text-muted); }
+
+  /* Project specs */
+  .project-specs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+  .spec-item { background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.85rem 1rem; }
+  .spec-label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.25rem; }
+  .spec-value { font-weight: 600; font-size: 1rem; }
+
+  @media (max-width: 640px) {
+    .unit-grid { grid-template-columns: 1fr; }
+    .availability-bar { gap: 0.75rem; }
+    .project-specs { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top: 1.5rem;">
+
+  <!-- ── Breadcrumb ── -->
+  <nav aria-label="Breadcrumb" style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1.25rem;">
+    <a href="{{ back_url }}">{{ agency.name }}</a>
+    <span aria-hidden="true"> / </span>
+    <span aria-current="page">{{ project.name }}</span>
+  </nav>
+
+  <!-- ── Hero image ── -->
+  {% if hero_url %}
+  <figure style="margin:0 0 2rem; border-radius:var(--radius); overflow:hidden;">
+    <img
+      src="{{ hero_url }}"
+      alt="{{ project.name }}{% if project.city %} in {{ project.city }}{% endif %}"
+      style="width:100%; aspect-ratio:21/8; object-fit:cover;"
+      loading="eager"
+      width="1100"
+      height="419"
+    />
+  </figure>
+  {% endif %}
+
+  <!-- ── Project title + status ── -->
+  <section aria-labelledby="project-heading" style="margin-bottom:1.5rem;">
+    <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.4rem;">
+      <h1 id="project-heading" style="margin:0;">{{ project.name }}</h1>
+      <span class="badge badge-coming-soon">{{ project.get_status_display }}</span>
+    </div>
+    <p style="color:var(--text-muted); font-size:0.95rem; margin-top:0.25rem;">
+      {% if project.address %}{{ project.address }}, {% endif %}
+      {% if project.city %}{{ project.city }}{% if project.zip_code %} {{ project.zip_code }}{% endif %}{% endif %}
+      {% if project.completion_date %} &mdash; Completion: {{ project.completion_date|date:"F Y" }}{% endif %}
+    </p>
+  </section>
+
+  <!-- ── Availability summary bar ── -->
+  <div class="availability-bar" role="region" aria-label="Unit availability summary">
+    <div class="av-item">
+      <span class="av-count">{{ units_available }}</span>
+      <span class="av-label">Available</span>
+    </div>
+    <div class="av-item">
+      <span class="av-count" style="color:oklch(0.48 0.14 70);">{{ units_reserved }}</span>
+      <span class="av-label">Reserved</span>
+    </div>
+    <div class="av-item">
+      <span class="av-count" style="color:oklch(0.38 0.10 30);">{{ units_sold }}</span>
+      <span class="av-label">Sold</span>
+    </div>
+    {% if project.total_units %}
+    <div class="av-item" style="margin-left:auto;">
+      <span class="av-count" style="color:var(--text-muted); font-size:1.1rem;">{{ project.total_units }}</span>
+      <span class="av-label">Total units</span>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- ── Project description ── -->
+  {% if project.description %}
+  <section aria-labelledby="project-desc-heading" style="margin-bottom:2rem; max-width:780px;">
+    <h2 id="project-desc-heading">About this project</h2>
+    <div style="margin-top:0.75rem; line-height:1.7; white-space:pre-line; color:var(--text-base);">{{ project.description }}</div>
+    {# NOTE: only project.description is shown — no invented prose. #}
+  </section>
+  {% endif %}
+
+  <!-- ── Key specs ── -->
+  {% if project.city or project.completion_date or project.total_units %}
+  <div class="project-specs" role="list" aria-label="Project key facts">
+    {% if project.city %}
+    <div class="spec-item" role="listitem">
+      <div class="spec-label">Location</div>
+      <div class="spec-value">{{ project.city }}{% if project.zip_code %} {{ project.zip_code }}{% endif %}</div>
+    </div>
+    {% endif %}
+    {% if project.completion_date %}
+    <div class="spec-item" role="listitem">
+      <div class="spec-label">Completion</div>
+      <div class="spec-value">{{ project.completion_date|date:"F Y" }}</div>
+    </div>
+    {% endif %}
+    {% if project.total_units %}
+    <div class="spec-item" role="listitem">
+      <div class="spec-label">Total units</div>
+      <div class="spec-value">{{ project.total_units }}</div>
+    </div>
+    {% endif %}
+    <div class="spec-item" role="listitem">
+      <div class="spec-label">Status</div>
+      <div class="spec-value">{{ project.get_status_display }}</div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- ── Unit availability grid ── -->
+  <section aria-labelledby="units-heading" style="margin-bottom:3rem;">
+    <h2 id="units-heading" style="margin-bottom:0.5rem;">
+      Units
+      <span class="text-muted" style="font-weight:400; font-size:0.9rem;">({{ unit_cards|length }})</span>
+    </h2>
+
+    {% if unit_cards %}
+    <div class="unit-grid" role="list">
+      {% for card in unit_cards %}
+      <article
+        class="card{% if card.status_tone != 'available' %} unit-unavailable{% endif %}"
+        role="listitem"
+        itemscope itemtype="https://schema.org/Accommodation"
+      >
+        {% if card.url %}
+        <a href="{{ card.url }}" aria-label="{{ card.unit.title }} — {{ card.status_label }}{% if card.price %} — {{ card.price }}{% endif %}">
+        {% endif %}
+
+          <div class="photo-aspect">
+            {% if card.photo %}
+            <img
+              src="{{ card.photo }}"
+              alt="{{ card.unit.title }}{% if card.unit.rooms %}, {{ card.unit.rooms }} rooms{% endif %}{% if card.unit.living_surface %}, {{ card.unit.living_surface }} m²{% endif %}"
+              loading="lazy"
+              width="400"
+              height="300"
+            />
+            {% else %}
+            <div class="photo-placeholder" aria-hidden="true">No photo</div>
+            {% endif %}
+          </div>
+
+          <div class="card-body">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.35rem;">
+              <h3 class="card-title" itemprop="name" style="margin:0;">{{ card.unit.title }}</h3>
+              <span class="badge badge-{{ card.status_tone }}" style="white-space:nowrap; flex-shrink:0;">{{ card.status_label }}</span>
+            </div>
+            <p class="card-meta" style="margin-bottom:0.4rem;">
+              {% if card.unit.get_property_type_display %}{{ card.unit.get_property_type_display }}{% endif %}
+              {% if card.unit.rooms %} · {{ card.unit.rooms }} rooms{% endif %}
+              {% if card.unit.living_surface %} · {{ card.unit.living_surface }} m²{% endif %}
+              {% if card.unit.floor is not None %} · Floor {{ card.unit.floor }}{% endif %}
+            </p>
+            {% if card.price %}
+            <p class="card-price" itemprop="offers" itemscope itemtype="https://schema.org/Offer" style="margin:0;">
+              <span itemprop="price">{{ card.price }}</span>
+            </p>
+            {% endif %}
+            {% if card.unit.reference %}
+            <p style="font-size:0.75rem; color:var(--text-muted); margin-top:0.35rem; font-family:monospace;">{{ card.unit.reference }}</p>
+            {% endif %}
+          </div>
+
+        {% if card.url %}
+        </a>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+
+    {% else %}
+    <!-- Honest empty state — no units linked yet -->
+    <div style="padding:2.5rem 1.5rem; background:var(--paper); border:1px solid var(--border); border-radius:var(--radius); text-align:center;">
+      <p style="color:var(--text-muted); margin:0;">
+        Units coming soon. Contact us for details and to register your interest.
+      </p>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ── Photo gallery ── -->
+  {% if gallery_photos|length > 1 %}
+  <section aria-labelledby="gallery-heading" style="margin-bottom:3rem;">
+    <h2 id="gallery-heading">Gallery</h2>
+    <div class="gallery" style="margin-top:0.75rem;" role="list">
+      {% for photo in gallery_photos %}
+      <figure class="gallery-item" role="listitem" style="margin:0;">
+        <img
+          src="{{ photo.url }}"
+          alt="{{ photo.title }}"
+          loading="lazy"
+          width="300"
+          height="225"
+        />
+      </figure>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- ── FAQ (from agency WebsiteConfig) ── -->
+  {% if faq_items %}
+  <section class="section" aria-labelledby="faq-heading" style="margin-bottom:2rem;">
+    <h2 id="faq-heading">Frequently Asked Questions</h2>
+    <div style="margin-top:1.25rem;">
+      {% for item in faq_items %}
+      {% if item.question and item.answer %}
+      <div class="faq-item">
+        <h3 class="faq-question">{{ item.question }}</h3>
+        <p class="faq-answer">{{ item.answer }}</p>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- ── Agency CTA ── -->
+  <section aria-labelledby="project-contact-heading" style="margin-bottom:3rem;">
+    <h2 id="project-contact-heading">Interested? Contact us</h2>
+    <div class="contact-strip" style="margin-top:0.75rem;">
+      <div>
+        <div class="label">Agency</div>
+        <div class="value">{{ agency.name }}</div>
+      </div>
+      {% if agency.email %}
+      <div>
+        <div class="label">Email</div>
+        <div class="value">
+          <a href="mailto:{{ agency.email }}?subject=Project inquiry: {{ project.name|urlencode }}">{{ agency.email }}</a>
+        </div>
+      </div>
+      {% endif %}
+      {% if agency.phone %}
+      <div>
+        <div class="label">Phone</div>
+        <div class="value"><a href="tel:{{ agency.phone }}">{{ agency.phone }}</a></div>
+      </div>
+      {% endif %}
+      <a href="{{ back_url }}" class="btn btn-outline">← All listings</a>
+    </div>
+  </section>
+
+</div>
+{% endblock %}

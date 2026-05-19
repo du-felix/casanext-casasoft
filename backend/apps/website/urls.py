@@ -21,6 +21,7 @@ from . import views
 urlpatterns = [
     path("<slug:slug>/", views.agency_landing, name="website_agency_landing"),
     path("<slug:slug>/listing/<int:listing_id>/", views.listing_detail, name="website_listing_detail"),
+    path("<slug:slug>/project/<slug:project_slug>/", views.project_microsite, name="website_project_microsite"),
     path("<slug:slug>/sitemap.xml", views.agency_sitemap, name="website_agency_sitemap"),
     path("<slug:slug>/feed.json", views.agency_feed_json, name="website_agency_feed"),
     path("<slug:slug>/llms.txt", views.agency_llms_txt, name="website_agency_llms"),
