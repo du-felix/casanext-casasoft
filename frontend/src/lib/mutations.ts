@@ -400,3 +400,61 @@ export function useDeleteWebhook() {
     },
   })
 }
+
+// ---- A4: Mandates ---------------------------------------------------------
+
+export function useCreateMandate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: Record<string, unknown>) => {
+      const res = await api.post('/mandates/', payload)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['mandates'] })
+      toast.success('Mandate created')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not create mandate.')
+    },
+  })
+}
+
+export function useGenerateOwnerReport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (mandateId: number) => {
+      const res = await api.post(`/mandates/${mandateId}/report`)
+      return res.data as { document_id: number; download_url: string }
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['documents'] })
+      window.open(`${api.defaults.baseURL}/documents/${data.document_id}/download`, '_blank')
+      toast.success('Owner report generated')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Report generation failed.')
+    },
+  })
+}
+
+export function useMintOwnerLink() {
+  return useMutation({
+    mutationFn: async (mandateId: number) => {
+      const res = await api.post(`/mandates/${mandateId}/owner-link`)
+      return res.data as { path: string }
+    },
+    onSuccess: async (data) => {
+      const url = `${window.location.origin}${data.path}`
+      try {
+        await navigator.clipboard.writeText(url)
+        toast.success('Owner magic-link copied to clipboard')
+      } catch {
+        toast.success(`Owner link: ${url}`)
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not mint owner link.')
+    },
+  })
+}

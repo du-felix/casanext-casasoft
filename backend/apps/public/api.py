@@ -19,6 +19,7 @@ from __future__ import annotations
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
+from ninja.errors import HttpError
 
 from apps.agencies.models import Agency
 from apps.properties.models import Property, PropertyStatus

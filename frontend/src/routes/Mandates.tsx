@@ -1,14 +1,6 @@
-import { toast } from 'sonner'
-import {
-  Plus,
-  FileSignature,
-  Mail,
-  ExternalLink,
-  Calendar,
-  AlertTriangle,
-  TrendingUp,
-  Eye,
-} from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Plus, Mail, Link2, AlertTriangle, FileText } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -16,100 +8,216 @@ import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Progress } from '@/components/ui/progress'
+import { Label } from '@/components/ui/label'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api } from '@/lib/api'
 import { formatDate, initials } from '@/lib/utils'
+import { useCreateMandate, useGenerateOwnerReport, useMintOwnerLink } from '@/lib/mutations'
 
-const MANDATES = [
-  {
-    id: 'M-2026-001',
-    owner: 'Familie Brunner',
-    property: 'Stilvolle Eigentumswohnung in Zürich · AI-2026014',
-    started: '2026-01-15',
-    expires: '2026-07-15',
-    daysLeft: 62,
-    type: 'Exclusive sale',
-    commission: '3.0 % + VAT',
-    status: 'active',
-    viewings: 14,
-    inquiries: 47,
-    daysOnMarket: 119,
-  },
-  {
-    id: 'M-2026-002',
-    owner: 'Markus Keller',
-    property: 'Renoviertes Doppelhaus · AI-2026027',
-    started: '2026-03-02',
-    expires: '2026-06-02',
-    daysLeft: 19,
-    type: 'Exclusive sale',
-    commission: '3.5 % + VAT',
-    status: 'expiring',
-    viewings: 8,
-    inquiries: 21,
-    daysOnMarket: 73,
-  },
-  {
-    id: 'M-2026-003',
-    owner: 'Alessandro Conti',
-    property: 'Exklusive Villa mit Seesicht · AI-2026008',
-    started: '2025-11-20',
-    expires: '2026-05-20',
-    daysLeft: 6,
-    type: 'Exclusive sale',
-    commission: 'Flat CHF 180,000',
-    status: 'urgent',
-    viewings: 23,
-    inquiries: 89,
-    daysOnMarket: 175,
-  },
-  {
-    id: 'M-2026-004',
-    owner: 'Léa Dubois',
-    property: 'Loft mit Galerie · AI-2026031',
-    started: '2026-04-08',
-    expires: '2026-10-08',
-    daysLeft: 147,
-    type: 'Rental',
-    commission: '1 month gross',
-    status: 'active',
-    viewings: 3,
-    inquiries: 12,
-    daysOnMarket: 36,
-  },
-]
+interface Mandate {
+  id: number
+  kind: string
+  status: string
+  exclusive: boolean
+  property_id: number
+  property_reference: string
+  property_title: string
+  owner_contact_id: number | null
+  owner_name: string
+  commission_rate: number | null
+  signed_at: string | null
+  expires_at: string | null
+  notes: string
+  inquiries: number
+  viewings: number
+}
 
 const STATUS_TONE: Record<string, string> = {
   active: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400',
-  expiring: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400',
-  urgent: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400',
-  expired: 'bg-zinc-100 text-zinc-700',
+  pending: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400',
+  expired: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
+  completed: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-400',
+  cancelled: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400',
+}
+
+function daysLeft(expires: string | null): number | null {
+  if (!expires) return null
+  return Math.ceil((new Date(expires).getTime() - Date.now()) / 86_400_000)
 }
 
 export function Mandates() {
+  const [createOpen, setCreateOpen] = useState(false)
+  const [propertyId, setPropertyId] = useState('')
+  const [ownerId, setOwnerId] = useState('')
+  const [commission, setCommission] = useState('')
+  const [expires, setExpires] = useState('')
+
+  const mandates = useQuery({
+    queryKey: ['mandates'],
+    queryFn: async () => (await api.get<Mandate[]>('/mandates/')).data,
+  })
+
+  const properties = useQuery({
+    queryKey: ['properties', 'picker'],
+    enabled: createOpen,
+    queryFn: async () =>
+      (
+        await api.get<{ items: { id: number; title: string; reference: string }[] }>('/properties/', {
+          params: { limit: '200' },
+        })
+      ).data.items,
+  })
+  const contacts = useQuery({
+    queryKey: ['contacts', 'picker'],
+    enabled: createOpen,
+    queryFn: async () =>
+      (
+        await api.get<{ items: { id: number; display_name: string }[] }>('/contacts/', {
+          params: { limit: '200' },
+        })
+      ).data.items,
+  })
+
+  const createMandate = useCreateMandate()
+  const genReport = useGenerateOwnerReport()
+  const mintLink = useMintOwnerLink()
+
+  const rows = mandates.data ?? []
+  const kpis = useMemo(() => {
+    const active = rows.filter((m) => m.status === 'active').length
+    const expiringSoon = rows.filter((m) => {
+      const d = daysLeft(m.expires_at)
+      return d !== null && d < 30 && d >= 0
+    }).length
+    return {
+      active,
+      expiringSoon,
+      inquiries: rows.reduce((s, m) => s + m.inquiries, 0),
+      viewings: rows.reduce((s, m) => s + m.viewings, 0),
+    }
+  }, [rows])
+
+  const expiring = rows.filter((m) => {
+    const d = daysLeft(m.expires_at)
+    return d !== null && d < 30
+  })
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Mandates"
-        description="Owner agreements, expiry tracking, and auto-generated activity reports."
+        description="Owner agreements, expiry tracking, and real activity reports (PDF + owner magic-link)."
         actions={
-          <Button>
-            <Plus className="mr-2 h-4 w-4" /> New mandate
-          </Button>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]">
+                <Plus className="mr-2 h-4 w-4" /> New mandate
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>New mandate</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label>Property</Label>
+                  <Select value={propertyId} onValueChange={setPropertyId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a property…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {properties.data?.map((p) => (
+                        <SelectItem key={p.id} value={String(p.id)}>
+                          {p.reference} — {p.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Owner contact</Label>
+                  <Select value={ownerId} onValueChange={setOwnerId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select the owner…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {contacts.data?.map((c) => (
+                        <SelectItem key={c.id} value={String(c.id)}>
+                          {c.display_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Commission %</Label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      value={commission}
+                      onChange={(e) => setCommission(e.target.value)}
+                      placeholder="3.0"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Expires</Label>
+                    <Input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button
+                  className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+                  disabled={!propertyId || createMandate.isPending}
+                  onClick={() =>
+                    createMandate.mutate(
+                      {
+                        property_id: Number(propertyId),
+                        owner_contact_id: ownerId ? Number(ownerId) : null,
+                        commission_rate: commission ? Number(commission) : null,
+                        expires_at: expires || null,
+                      },
+                      {
+                        onSuccess: () => {
+                          setCreateOpen(false)
+                          setPropertyId('')
+                          setOwnerId('')
+                          setCommission('')
+                          setExpires('')
+                        },
+                      },
+                    )
+                  }
+                >
+                  {createMandate.isPending ? 'Creating…' : 'Create mandate'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Active mandates" value={MANDATES.filter(m => m.status === 'active' || m.status === 'expiring' || m.status === 'urgent').length} hint="" />
-        <KpiCard label="Expiring < 30 days" value={MANDATES.filter(m => m.daysLeft < 30).length} hint="renew or release" tone="amber" />
-        <KpiCard label="Avg. days on market" value={Math.round(MANDATES.reduce((s, m) => s + m.daysOnMarket, 0) / MANDATES.length)} hint="across portfolio" />
-        <KpiCard label="Expected commission" value="CHF 712k" hint="if all close at list" />
+        <KpiCard label="Active mandates" value={kpis.active} hint="currently marketed" />
+        <KpiCard label="Expiring < 30 days" value={kpis.expiringSoon} hint="renew or release" tone="amber" />
+        <KpiCard label="Total inquiries" value={kpis.inquiries} hint="across mandated listings" />
+        <KpiCard label="Total viewings" value={kpis.viewings} hint="across mandated listings" />
       </div>
 
       <Tabs defaultValue="active">
         <TabsList>
-          <TabsTrigger value="active">Active</TabsTrigger>
+          <TabsTrigger value="active">All mandates</TabsTrigger>
           <TabsTrigger value="expiring">Expiring soon</TabsTrigger>
-          <TabsTrigger value="all">All</TabsTrigger>
           <TabsTrigger value="reports">Owner reports</TabsTrigger>
         </TabsList>
 
@@ -118,7 +226,6 @@ export function Mandates() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Mandate</TableHead>
                   <TableHead>Owner</TableHead>
                   <TableHead>Property</TableHead>
                   <TableHead>Commission</TableHead>
@@ -129,186 +236,206 @@ export function Mandates() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {MANDATES.map((m) => (
-                  <TableRow key={m.id}>
-                    <TableCell className="font-mono text-xs">{m.id}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-7 w-7">
-                          <AvatarFallback className="text-[9px]">{initials(m.owner)}</AvatarFallback>
-                        </Avatar>
-                        <span className="font-medium">{m.owner}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="max-w-[280px]">
-                      <div className="line-clamp-1 text-sm">{m.property.split(' · ')[0]}</div>
-                      <div className="font-mono text-[10px] text-muted-foreground">
-                        {m.property.split(' · ')[1]} · {m.type}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-sm">{m.commission}</TableCell>
-                    <TableCell className="text-right tabular-nums">{m.inquiries}</TableCell>
-                    <TableCell className="text-right tabular-nums">{m.viewings}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <div className="text-sm">{formatDate(m.expires)}</div>
-                        {m.daysLeft < 30 && (
-                          <Badge variant="outline" className="text-[10px]">
-                            <AlertTriangle className="mr-1 h-2.5 w-2.5" /> {m.daysLeft}d
-                          </Badge>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={`${STATUS_TONE[m.status]} border-0 capitalize`}>
-                        {m.status}
-                      </Badge>
+                {rows.map((m) => {
+                  const d = daysLeft(m.expires_at)
+                  return (
+                    <TableRow key={m.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Avatar className="h-7 w-7">
+                            <AvatarFallback className="text-[9px]">
+                              {initials(m.owner_name || '—')}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="font-medium">{m.owner_name || 'Unassigned owner'}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="max-w-[280px]">
+                        <div className="line-clamp-1 text-sm">{m.property_title}</div>
+                        <div className="font-mono text-[10px] text-muted-foreground">
+                          {m.property_reference} · {m.exclusive ? 'Exclusive' : 'Open'} {m.kind}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {m.commission_rate != null ? `${m.commission_rate}% + VAT` : '—'}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{m.inquiries}</TableCell>
+                      <TableCell className="text-right tabular-nums">{m.viewings}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <div className="text-sm">{m.expires_at ? formatDate(m.expires_at) : '—'}</div>
+                          {d !== null && d < 30 && (
+                            <Badge variant="outline" className="text-[10px]">
+                              <AlertTriangle className="mr-1 h-2.5 w-2.5" /> {d}d
+                            </Badge>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={`${STATUS_TONE[m.status] ?? ''} border-0 capitalize`}>
+                          {m.status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+                {rows.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
+                      No mandates yet. Create one to start tracking owner agreements.
                     </TableCell>
                   </TableRow>
-                ))}
+                )}
               </TableBody>
             </Table>
           </Card>
         </TabsContent>
 
         <TabsContent value="expiring" className="space-y-3">
-          {MANDATES.filter(m => m.daysLeft < 30).map((m) => (
-            <Card key={m.id} className="border-amber-200 dark:border-amber-900">
-              <CardContent className="p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-amber-600" />
-                      <span className="font-medium">{m.owner}</span>
-                      <Badge variant="outline" className="font-mono text-[10px]">{m.id}</Badge>
+          {expiring.map((m) => {
+            const d = daysLeft(m.expires_at)
+            return (
+              <Card key={m.id} className="border-amber-200 dark:border-amber-900">
+                <CardContent className="p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 text-amber-600" />
+                        <span className="font-medium">{m.owner_name || 'Unassigned owner'}</span>
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          {m.property_reference}
+                        </Badge>
+                      </div>
+                      <div className="mt-1 text-sm text-muted-foreground">{m.property_title}</div>
+                      <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                        {d !== null && d < 0
+                          ? `Expired ${formatDate(m.expires_at!)}`
+                          : `Expires in ${d} days · ${formatDate(m.expires_at!)}`}
+                      </div>
                     </div>
-                    <div className="mt-1 text-sm text-muted-foreground">{m.property}</div>
-                    <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                      Expires in <strong>{m.daysLeft} days</strong> · {formatDate(m.expires)}
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={mintLink.isPending}
+                        onClick={() => mintLink.mutate(m.id)}
+                      >
+                        <Link2 className="mr-2 h-3 w-3" /> Owner link
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+                        disabled={genReport.isPending}
+                        onClick={() => genReport.mutate(m.id)}
+                      >
+                        <FileText className="mr-2 h-3 w-3" /> Generate report
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => toast.success('Renewal proposal sent')}>
-                      <Mail className="mr-2 h-3 w-3" /> Send renewal
-                    </Button>
-                    <Button size="sm" onClick={() => toast.success('Mandate extended by 6 months')}>
-                      <FileSignature className="mr-2 h-3 w-3" /> Renew now
-                    </Button>
-                  </div>
-                </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+          {expiring.length === 0 && (
+            <Card>
+              <CardContent className="py-12 text-center text-muted-foreground">
+                No mandates expiring within 30 days.
               </CardContent>
             </Card>
-          ))}
-        </TabsContent>
-
-        <TabsContent value="all">
-          <Card>
-            <CardContent className="py-12 text-center text-muted-foreground">
-              Full archive of mandates, including completed and released.
-            </CardContent>
-          </Card>
+          )}
         </TabsContent>
 
         <TabsContent value="reports">
           <div className="space-y-3">
-            {MANDATES.slice(0, 3).map((m) => (
+            {rows.map((m) => (
               <Card key={m.id}>
                 <CardHeader>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <CardTitle className="text-base">{m.owner} — quarterly report</CardTitle>
+                      <CardTitle className="text-base">
+                        {m.owner_name || 'Owner'} — activity report
+                      </CardTitle>
                       <CardDescription>
-                        {m.property.split(' · ')[0]} · Mandate {m.id}
+                        {m.property_title} · {m.property_reference}
                       </CardDescription>
                     </div>
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm">
-                        <Eye className="mr-2 h-3 w-3" /> Preview
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={mintLink.isPending}
+                        onClick={() => mintLink.mutate(m.id)}
+                      >
+                        <Link2 className="mr-2 h-3 w-3" /> Owner magic-link
                       </Button>
-                      <Button size="sm" onClick={() => toast.success(`Report dispatched to ${m.owner}`)}>
-                        <Mail className="mr-2 h-3 w-3" /> Email owner
+                      <Button
+                        size="sm"
+                        className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+                        disabled={genReport.isPending}
+                        onClick={() => genReport.mutate(m.id)}
+                      >
+                        <Mail className="mr-2 h-3 w-3" /> Generate PDF
                       </Button>
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                    <div>
-                      <div className="text-xs font-medium text-muted-foreground">Inquiries</div>
-                      <div className="text-xl font-semibold tabular-nums">{m.inquiries}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-medium text-muted-foreground">Viewings</div>
-                      <div className="text-xl font-semibold tabular-nums">{m.viewings}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-medium text-muted-foreground">Days on market</div>
-                      <div className="text-xl font-semibold tabular-nums">{m.daysOnMarket}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-medium text-muted-foreground">Portal CTR</div>
-                      <div className="text-xl font-semibold tabular-nums">3.4 %</div>
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono uppercase tracking-wider text-muted-foreground">Engagement vs. portfolio avg</span>
-                      <span className="tabular-nums text-emerald-600">+18 %</span>
-                    </div>
-                    <Progress value={72} className="mt-1 h-1.5" />
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                    <Metric label="Inquiries" value={m.inquiries} />
+                    <Metric label="Viewings" value={m.viewings} />
+                    <Metric
+                      label="Commission"
+                      value={m.commission_rate != null ? `${m.commission_rate}%` : '—'}
+                    />
                   </div>
                 </CardContent>
               </Card>
             ))}
+            {rows.length === 0 && (
+              <Card>
+                <CardContent className="py-12 text-center text-muted-foreground">
+                  Reports appear here once you have mandates.
+                </CardContent>
+              </Card>
+            )}
           </div>
         </TabsContent>
       </Tabs>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Owner portal</CardTitle>
-          <CardDescription>Owners can sign in with a magic-link to track their listing live.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex items-center justify-between rounded-md border bg-card p-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <ExternalLink className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="font-medium">alpine-immo.ch/owner/&lt;token&gt;</div>
-                <div className="text-xs text-muted-foreground">Magic-link valid 7 days · expires on use</div>
-              </div>
-            </div>
-            <Button variant="outline" onClick={() => toast.success('Magic-link generated and copied')}>
-              <Calendar className="mr-2 h-4 w-4" /> Send owner link
-            </Button>
-          </div>
-          <div className="rounded-md border bg-muted/30 p-4">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-[var(--clay)]" />
-              <div className="text-sm font-medium">Auto-report schedule</div>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Every Monday at 09:00 — Casanext compiles activity reports and emails owners. Toggle per mandate.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   )
 }
 
-function KpiCard({ label, value, hint, tone }: { label: string; value: number | string; hint: string; tone?: 'amber' }) {
+function KpiCard({
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  label: string
+  value: number | string
+  hint: string
+  tone?: 'amber'
+}) {
   return (
     <Card>
       <CardContent className="p-5">
         <div className="text-xs font-medium text-muted-foreground">{label}</div>
-        <div className={`mt-2 text-2xl font-semibold tabular-nums ${tone === 'amber' ? 'text-amber-600' : ''}`}>
+        <div
+          className={`mt-2 text-2xl font-semibold tabular-nums ${tone === 'amber' ? 'text-amber-600' : ''}`}
+        >
           {value}
         </div>
         {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
       </CardContent>
     </Card>
+  )
+}
+
+function Metric({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div>
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className="text-xl font-semibold tabular-nums">{value}</div>
+    </div>
   )
 }
