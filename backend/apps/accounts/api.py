@@ -1,5 +1,7 @@
 """Authentication and current-user API."""
 
+import pyotp
+
 from django.contrib.auth import authenticate, login, logout
 from django.http import HttpRequest
 from django.middleware.csrf import get_token
@@ -29,6 +31,7 @@ class UserOut(Schema):
     locale: str
     timezone: str
     two_factor_enabled: bool
+    totp_enabled: bool
     agency_id: int | None
     is_superuser: bool
 
@@ -120,6 +123,64 @@ def list_team(request: HttpRequest):
     ]
 
 
+# ── 2FA / TOTP ────────────────────────────────────────────────────────────────
+
+
+class TwoFAEnrollOut(Schema):
+    secret: str  # base32 — user copies this into their authenticator
+    otpauth_uri: str  # otpauth://totp/... — use for QR generation on the client
+
+
+class TwoFACodeIn(Schema):
+    code: str  # 6-digit TOTP code from the authenticator app
+
+
+@router.post("/2fa/enroll", auth=django_auth, response={200: TwoFAEnrollOut, 400: MessageOut})
+def enroll_2fa(request: HttpRequest):
+    """Generate a fresh TOTP secret and return the otpauth:// URI for the client to render as a QR."""
+    user = request.user
+    if user.totp_enabled:
+        return 400, {"detail": "2FA is already enabled. Disable it first."}
+    secret = pyotp.random_base32()
+    user.totp_secret = secret
+    user.save(update_fields=["totp_secret"])
+    label = user.email.replace(":", "%3A")
+    issuer = "Casanext"
+    uri = pyotp.totp.TOTP(secret).provisioning_uri(name=label, issuer_name=issuer)
+    return 200, {"secret": secret, "otpauth_uri": uri}
+
+
+@router.post("/2fa/verify", auth=django_auth, response={200: UserOut, 400: MessageOut})
+def verify_2fa(request: HttpRequest, payload: TwoFACodeIn):
+    """Confirm a TOTP code, then activate 2FA on the account."""
+    user = request.user
+    if not user.totp_secret:
+        return 400, {"detail": "No pending enrolment. Call /auth/2fa/enroll first."}
+    totp = pyotp.TOTP(user.totp_secret)
+    if not totp.verify(payload.code, valid_window=1):
+        return 400, {"detail": "Invalid or expired code."}
+    user.totp_enabled = True
+    user.two_factor_enabled = True
+    user.save(update_fields=["totp_enabled", "two_factor_enabled"])
+    return 200, _user_to_schema(user)
+
+
+@router.post("/2fa/disable", auth=django_auth, response={200: UserOut, 400: MessageOut})
+def disable_2fa(request: HttpRequest, payload: TwoFACodeIn):
+    """Disable 2FA — requires a valid TOTP code as confirmation."""
+    user = request.user
+    if not user.totp_enabled:
+        return 400, {"detail": "2FA is not enabled."}
+    totp = pyotp.TOTP(user.totp_secret)
+    if not totp.verify(payload.code, valid_window=1):
+        return 400, {"detail": "Invalid or expired code."}
+    user.totp_enabled = False
+    user.two_factor_enabled = False
+    user.totp_secret = ""
+    user.save(update_fields=["totp_enabled", "two_factor_enabled", "totp_secret"])
+    return 200, _user_to_schema(user)
+
+
 def _user_to_schema(user: User) -> dict:
     return {
         "id": user.id,
@@ -134,6 +195,7 @@ def _user_to_schema(user: User) -> dict:
         "locale": user.locale,
         "timezone": user.timezone,
         "two_factor_enabled": user.two_factor_enabled,
+        "totp_enabled": user.totp_enabled,
         "agency_id": user.agency_id,
         "is_superuser": user.is_superuser,
     }

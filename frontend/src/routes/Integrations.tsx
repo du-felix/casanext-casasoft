@@ -46,6 +46,8 @@ const KIND_META: Record<IntegrationKind, { label: string; icon: typeof Building2
   esign: { label: 'E-signature', icon: PenLine },
   accounting: { label: 'Accounting', icon: Wallet },
   tour: { label: 'Virtual tours', icon: KeyRound },
+  social: { label: 'Social media', icon: Sparkles },
+  connector: { label: 'Connectors', icon: Sparkles },
   other: { label: 'Other', icon: Sparkles },
 }
 

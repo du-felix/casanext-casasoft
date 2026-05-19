@@ -34,8 +34,10 @@ class User(AbstractUser):
     notify_sms = models.BooleanField(default=False)
     notify_in_app = models.BooleanField(default=True)
 
-    # 2FA
+    # 2FA — TOTP (RFC 6238)
     two_factor_enabled = models.BooleanField(default=False)
+    totp_secret = models.CharField(max_length=64, blank=True, default="")
+    totp_enabled = models.BooleanField(default=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]

@@ -16,6 +16,11 @@ import {
   Tag,
   Save,
   Plus,
+  Code2,
+  Copy,
+  Check,
+  Trash2,
+  ExternalLink,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -30,7 +35,7 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
-import { useUpdateProfile, useUpdateAgency } from '@/lib/mutations'
+import { useUpdateProfile, useUpdateAgency, use2FAEnroll, use2FAVerify, use2FADisable, useRenameTag, useMergeTags, useDeleteTag, useCreateApiKey, useRevokeApiKey, useCreateWebhook, useDeleteWebhook } from '@/lib/mutations'
 import { useIntegrations } from '@/lib/integrations'
 import { api } from '@/lib/api'
 import type { Agency, User as UserT } from '@/lib/types'
@@ -42,11 +47,13 @@ const TABS = [
   { id: 'branding', label: 'Branding', icon: Palette },
   { id: 'email', label: 'Email & Calendar', icon: Mail },
   { id: 'templates', label: 'Templates', icon: Tag },
+  { id: 'tags', label: 'Tags', icon: Tag },
   { id: 'languages', label: 'Languages', icon: Globe },
   { id: 'integrations', label: 'Integrations', icon: Plug },
   { id: 'ai', label: 'AI', icon: Sparkles },
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security', icon: Shield },
+  { id: 'developer', label: 'Developer', icon: Code2 },
 ]
 
 export function Settings() {
@@ -86,11 +93,13 @@ export function Settings() {
           {tab === 'branding' && <BrandingTab />}
           {tab === 'email' && <EmailTab />}
           {tab === 'templates' && <TemplatesTab />}
+          {tab === 'tags' && <TagsTab />}
           {tab === 'languages' && <LanguagesTab />}
           {tab === 'integrations' && <IntegrationsTab />}
           {tab === 'ai' && <AITab />}
           {tab === 'billing' && <BillingTab />}
           {tab === 'security' && <SecurityTab />}
+          {tab === 'developer' && <DeveloperTab />}
         </div>
       </div>
     </div>
@@ -919,39 +928,354 @@ function BillingTab() {
   )
 }
 
+function TagsTab() {
+  const qc = useQueryClient()
+  const tagsQ = useQuery({
+    queryKey: ['contacts', 'tags'],
+    queryFn: async () => (await api.get<{ tag: string; count: number }[]>('/contacts/tags')).data,
+  })
+  const rename = useRenameTag()
+  const merge = useMergeTags()
+  const del = useDeleteTag()
+
+  const [renamingTag, setRenamingTag] = useState<string | null>(null)
+  const [renameVal, setRenameVal] = useState('')
+  const [mergingSources, setMergingSources] = useState<string[]>([])
+  const [mergeTarget, setMergeTarget] = useState('')
+
+  const tags = tagsQ.data || []
+
+  function toggleMergeSource(tag: string) {
+    setMergingSources((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Tag manager</CardTitle>
+          <CardDescription>
+            All tags in use across contacts — rename, merge, or remove them globally.
+          </CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {tagsQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {tags.length === 0 && !tagsQ.isLoading && (
+          <p className="text-sm text-muted-foreground">No tags yet. Tag contacts from the Contacts list.</p>
+        )}
+
+        {/* Merge panel — shown when sources selected */}
+        {mergingSources.length > 1 && (
+          <div className="rounded-md border bg-muted/30 p-3 space-y-2">
+            <p className="text-sm font-medium">
+              Merge {mergingSources.length} tags into:
+            </p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Target tag name"
+                value={mergeTarget}
+                onChange={(e) => setMergeTarget(e.target.value)}
+                className="max-w-xs"
+              />
+              <Button
+                size="sm"
+                disabled={!mergeTarget || merge.isPending}
+                className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+                onClick={() => {
+                  merge.mutate(
+                    { sources: mergingSources, target: mergeTarget },
+                    {
+                      onSuccess: () => {
+                        setMergingSources([])
+                        setMergeTarget('')
+                      },
+                    },
+                  )
+                }}
+              >
+                {merge.isPending ? 'Merging…' : 'Merge'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => { setMergingSources([]); setMergeTarget('') }}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="divide-y rounded-md border">
+          {tags.map(({ tag, count }) => (
+            <div key={tag} className="flex items-center gap-3 p-3">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border accent-[var(--clay)]"
+                checked={mergingSources.includes(tag)}
+                onChange={() => toggleMergeSource(tag)}
+              />
+              {renamingTag === tag ? (
+                <div className="flex flex-1 items-center gap-2">
+                  <Input
+                    value={renameVal}
+                    onChange={(e) => setRenameVal(e.target.value)}
+                    className="max-w-xs h-7 text-sm"
+                    autoFocus
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && renameVal.trim()) {
+                        rename.mutate(
+                          { old: tag, new: renameVal.trim() },
+                          { onSuccess: () => setRenamingTag(null) },
+                        )
+                      }
+                      if (e.key === 'Escape') setRenamingTag(null)
+                    }}
+                  />
+                  <Button
+                    size="sm"
+                    disabled={!renameVal.trim() || rename.isPending}
+                    className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)] h-7 px-2 text-xs"
+                    onClick={() => {
+                      if (renameVal.trim()) {
+                        rename.mutate(
+                          { old: tag, new: renameVal.trim() },
+                          { onSuccess: () => setRenamingTag(null) },
+                        )
+                      }
+                    }}
+                  >
+                    Save
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setRenamingTag(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <span className="flex-1 text-sm font-medium">{tag}</span>
+                  <Badge variant="secondary" className="text-xs tabular-nums">{count}</Badge>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => { setRenamingTag(tag); setRenameVal(tag) }}
+                  >
+                    Rename
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-red-600 hover:text-red-700"
+                    onClick={() => {
+                      if (confirm(`Remove tag "${tag}" from all contacts?`)) {
+                        del.mutate(tag)
+                      }
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+        {mergingSources.length === 1 && (
+          <p className="text-xs text-muted-foreground">
+            Select one more tag to enable the merge action.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function SecurityTab() {
+  const { user } = useAuth()
+  const enroll = use2FAEnroll()
+  const verify = use2FAVerify()
+  const disable = use2FADisable()
+
+  // Enrolment flow state
+  const [step, setStep] = useState<'idle' | 'scan' | 'confirm' | 'disabling'>('idle')
+  const [enrollData, setEnrollData] = useState<{ secret: string; otpauth_uri: string } | null>(null)
+  const [code, setCode] = useState('')
+
+  const is2FAEnabled = user?.totp_enabled ?? user?.two_factor_enabled ?? false
+
+  function startEnroll() {
+    enroll.mutate(undefined, {
+      onSuccess: (data) => {
+        setEnrollData(data)
+        setCode('')
+        setStep('scan')
+      },
+    })
+  }
+
+  function submitVerify() {
+    verify.mutate(code, {
+      onSuccess: () => {
+        setStep('idle')
+        setEnrollData(null)
+        setCode('')
+      },
+    })
+  }
+
+  function submitDisable() {
+    disable.mutate(code, {
+      onSuccess: () => {
+        setStep('idle')
+        setCode('')
+      },
+    })
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Security</CardTitle>
-        <CardDescription>Password, two-factor authentication, sessions</CardDescription>
+        <CardDescription>Two-factor authentication and account access</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="rounded-md border p-4">
+
+        {/* 2FA section */}
+        <div className="rounded-md border p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <div className="font-medium">Two-factor authentication</div>
-              <div className="text-xs text-muted-foreground">Use an authenticator app for extra security</div>
+              <div className="font-medium">Two-factor authentication (TOTP)</div>
+              <div className="text-xs text-muted-foreground">
+                {is2FAEnabled
+                  ? 'Active — your account requires a code from your authenticator app at login.'
+                  : 'Disabled — add a layer of security with any TOTP authenticator app (Google Authenticator, Authy, etc.)'}
+              </div>
             </div>
-            <Button variant="outline">Enable 2FA</Button>
+            {is2FAEnabled ? (
+              <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+                Enabled
+              </Badge>
+            ) : (
+              <Badge variant="secondary">Disabled</Badge>
+            )}
           </div>
-        </div>
-        <div className="rounded-md border p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="font-medium">Active sessions</div>
-              <div className="text-xs text-muted-foreground">3 devices</div>
+
+          {/* Not enrolled — idle */}
+          {!is2FAEnabled && step === 'idle' && (
+            <Button
+              size="sm"
+              className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+              disabled={enroll.isPending}
+              onClick={startEnroll}
+            >
+              {enroll.isPending ? 'Generating…' : 'Enable 2FA'}
+            </Button>
+          )}
+
+          {/* Scan step — show secret + otpauth URI */}
+          {step === 'scan' && enrollData && (
+            <div className="space-y-3">
+              <p className="text-sm">
+                Open your authenticator app and add a new account manually using this key, or scan
+                the link below.
+              </p>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Secret key</Label>
+                <code className="block rounded bg-muted px-3 py-2 font-mono text-sm select-all break-all">
+                  {enrollData.secret}
+                </code>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">OTP Auth URI (copy into app)</Label>
+                <code className="block rounded bg-muted px-3 py-2 font-mono text-xs select-all break-all">
+                  {enrollData.otpauth_uri}
+                </code>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setStep('confirm')}
+              >
+                I've added the key — enter code
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setStep('idle'); setEnrollData(null) }}>
+                Cancel
+              </Button>
             </div>
-            <Button variant="outline">Sign out everywhere</Button>
-          </div>
+          )}
+
+          {/* Confirm step — enter code */}
+          {step === 'confirm' && (
+            <div className="flex items-center gap-2">
+              <Input
+                placeholder="6-digit code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="max-w-[140px] font-mono tabular-nums"
+                maxLength={6}
+                autoFocus
+                onKeyDown={(e) => { if (e.key === 'Enter') submitVerify() }}
+              />
+              <Button
+                size="sm"
+                className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+                disabled={code.length !== 6 || verify.isPending}
+                onClick={submitVerify}
+              >
+                {verify.isPending ? 'Verifying…' : 'Verify & activate'}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setStep('idle'); setCode('') }}>
+                Cancel
+              </Button>
+            </div>
+          )}
+
+          {/* Disable flow */}
+          {is2FAEnabled && step === 'idle' && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-red-600 border-red-200 hover:bg-red-50"
+              onClick={() => { setStep('disabling'); setCode('') }}
+            >
+              Disable 2FA
+            </Button>
+          )}
+          {step === 'disabling' && (
+            <div className="flex items-center gap-2">
+              <Input
+                placeholder="Confirm with a 6-digit code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="max-w-[200px] font-mono tabular-nums"
+                maxLength={6}
+                autoFocus
+                onKeyDown={(e) => { if (e.key === 'Enter') submitDisable() }}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-red-600 border-red-200 hover:bg-red-50"
+                disabled={code.length !== 6 || disable.isPending}
+                onClick={submitDisable}
+              >
+                {disable.isPending ? 'Disabling…' : 'Confirm disable'}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setStep('idle'); setCode('') }}>
+                Cancel
+              </Button>
+            </div>
+          )}
         </div>
+
         <div className="rounded-md border p-4">
           <div className="flex items-center justify-between">
             <div>
               <div className="font-medium">Change password</div>
-              <div className="text-xs text-muted-foreground">Last changed 3 months ago</div>
+              <div className="text-xs text-muted-foreground">Update your account password</div>
             </div>
-            <Button variant="outline">Change password</Button>
+            <Button variant="outline" onClick={() => toast('Use the form on the Profile tab to change your password.')}>
+              Change password
+            </Button>
           </div>
         </div>
       </CardContent>

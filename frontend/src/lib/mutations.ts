@@ -227,3 +227,176 @@ export function useCreateSearchProfile(contactId: number) {
     },
   })
 }
+
+// ── 2FA mutations ──────────────────────────────────────────────────────────
+
+export function use2FAEnroll() {
+  return useMutation({
+    mutationFn: async () => {
+      const res = await api.post<{ secret: string; otpauth_uri: string }>('/auth/2fa/enroll')
+      return res.data
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not start 2FA enrolment.')
+    },
+  })
+}
+
+export function use2FAVerify() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (code: string) => {
+      const res = await api.post('/auth/2fa/verify', { code })
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['user'] })
+      toast.success('Two-factor authentication enabled.')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Invalid code.')
+    },
+  })
+}
+
+export function use2FADisable() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (code: string) => {
+      const res = await api.post('/auth/2fa/disable', { code })
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['user'] })
+      toast.success('Two-factor authentication disabled.')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Invalid code.')
+    },
+  })
+}
+
+// ── Tag manager mutations ──────────────────────────────────────────────────
+
+export function useRenameTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { old: string; new: string }) => {
+      const res = await api.post('/contacts/tags/rename', payload)
+      return res.data
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['contacts', 'tags'] })
+      qc.invalidateQueries({ queryKey: ['contacts'] })
+      toast.success(data.detail)
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not rename tag.')
+    },
+  })
+}
+
+export function useMergeTags() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { sources: string[]; target: string }) => {
+      const res = await api.post('/contacts/tags/merge', payload)
+      return res.data
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['contacts', 'tags'] })
+      qc.invalidateQueries({ queryKey: ['contacts'] })
+      toast.success(data.detail)
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not merge tags.')
+    },
+  })
+}
+
+export function useDeleteTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (tag: string) => {
+      const res = await api.post('/contacts/tags/delete', { tag })
+      return res.data
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['contacts', 'tags'] })
+      qc.invalidateQueries({ queryKey: ['contacts'] })
+      toast.success(data.detail)
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not delete tag.')
+    },
+  })
+}
+
+// ── Developer / Open Integration API ──────────────────────────────────────
+
+export function useCreateApiKey() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { name: string; scopes: string[] }) => {
+      const res = await api.post('/developer/keys', payload)
+      return res.data as { id: number; name: string; prefix: string; scopes: string[]; key: string; created_at: string }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['developer', 'keys'] })
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not generate API key.')
+    },
+  })
+}
+
+export function useRevokeApiKey() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await api.delete(`/developer/keys/${id}`)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['developer', 'keys'] })
+      toast.success('API key revoked')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not revoke key.')
+    },
+  })
+}
+
+export function useCreateWebhook() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { url: string; events: string[] }) => {
+      const res = await api.post('/developer/webhooks', payload)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['developer', 'webhooks'] })
+      toast.success('Webhook created')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not create webhook.')
+    },
+  })
+}
+
+export function useDeleteWebhook() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await api.delete(`/developer/webhooks/${id}`)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['developer', 'webhooks'] })
+      toast.success('Webhook deleted')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not delete webhook.')
+    },
+  })
+}

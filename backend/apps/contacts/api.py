@@ -164,6 +164,11 @@ def create_contact(request: HttpRequest, payload: ContactIn):
         owner=request.user,
         **payload.dict(),
     )
+    try:
+        from apps.openapi.events import emit
+        emit(c.agency_id, "contact.created", {"id": c.id, "email": c.email})
+    except Exception:  # noqa: BLE001
+        pass
     return _contact_detail_dict(c)
 
 
@@ -418,3 +423,108 @@ def _activity_dict(a: ContactActivity) -> dict:
         "related_property_id": a.related_property_id,
         "occurred_at": a.occurred_at.isoformat(),
     }
+
+
+# ── Tag manager ───────────────────────────────────────────────────────────────
+
+
+class TagOut(Schema):
+    tag: str
+    count: int
+
+
+@router.get("/tags", response=list[TagOut])
+def list_tags(request: HttpRequest):
+    """Return all distinct tags in use across contacts, with usage counts."""
+    from collections import Counter
+
+    qs = Contact.objects.all()
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+
+    counter: Counter = Counter()
+    for c in qs.only("tags"):
+        for t in c.tags or []:
+            if t:
+                counter[t] += 1
+    return [{"tag": tag, "count": cnt} for tag, cnt in sorted(counter.items())]
+
+
+class TagRenameIn(Schema):
+    old: str
+    new: str
+
+
+@router.post("/tags/rename")
+def rename_tag(request: HttpRequest, payload: TagRenameIn):
+    """Rename a tag across all contacts."""
+    if not payload.old or not payload.new:
+        return {"detail": "Both 'old' and 'new' are required.", "count": 0}
+    qs = Contact.objects.filter(tags__contains=[payload.old])
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+    count = 0
+    for c in qs:
+        tags = c.tags or []
+        c.tags = [payload.new if t == payload.old else t for t in tags]
+        c.save(update_fields=["tags"])
+        count += 1
+    return {"detail": f"Renamed '{payload.old}' → '{payload.new}' on {count} contacts.", "count": count}
+
+
+class TagMergeIn(Schema):
+    sources: list[str]
+    target: str
+
+
+@router.post("/tags/merge")
+def merge_tags(request: HttpRequest, payload: TagMergeIn):
+    """Merge multiple source tags into a single target tag."""
+    if not payload.sources or not payload.target:
+        return {"detail": "Both 'sources' and 'target' are required.", "count": 0}
+    from django.db.models import Q as DQ
+
+    filters = DQ()
+    for s in payload.sources:
+        filters |= DQ(tags__contains=[s])
+
+    qs = Contact.objects.filter(filters)
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+    count = 0
+    for c in qs:
+        tags: list = c.tags or []
+        new_tags = [payload.target if t in payload.sources else t for t in tags]
+        # Deduplicate while preserving order
+        seen: set = set()
+        deduped = []
+        for t in new_tags:
+            if t not in seen:
+                seen.add(t)
+                deduped.append(t)
+        c.tags = deduped
+        c.save(update_fields=["tags"])
+        count += 1
+    sources_str = ", ".join(f"'{s}'" for s in payload.sources)
+    return {"detail": f"Merged {sources_str} into '{payload.target}' on {count} contacts.", "count": count}
+
+
+class TagDeleteIn(Schema):
+    tag: str
+
+
+@router.post("/tags/delete")
+def delete_tag(request: HttpRequest, payload: TagDeleteIn):
+    """Remove a tag from all contacts."""
+    if not payload.tag:
+        return {"detail": "'tag' is required.", "count": 0}
+    qs = Contact.objects.filter(tags__contains=[payload.tag])
+    if not request.user.is_superuser and request.user.agency_id:
+        qs = qs.filter(agency_id=request.user.agency_id)
+    count = 0
+    for c in qs:
+        tags = c.tags or []
+        c.tags = [t for t in tags if t != payload.tag]
+        c.save(update_fields=["tags"])
+        count += 1
+    return {"detail": f"Removed tag '{payload.tag}' from {count} contacts.", "count": count}

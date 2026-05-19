@@ -11,6 +11,7 @@ export interface User {
   locale: string
   timezone: string
   two_factor_enabled: boolean
+  totp_enabled?: boolean
   agency_id: number | null
   is_superuser: boolean
 }
