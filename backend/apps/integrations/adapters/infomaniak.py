@@ -14,7 +14,7 @@ def _client(config: dict) -> OpenAI:
         raise ValueError("api_key and product_id are required")
     return OpenAI(
         api_key=api_key,
-        base_url=f"https://api.infomaniak.com/1/ai/{product_id}/openai/v1",
+        base_url=f"https://api.infomaniak.com/2/ai/{product_id}/openai/v1",
     )
 
 
@@ -39,6 +39,24 @@ def get_client(config: dict) -> OpenAI:
     return _client(config)
 
 
+def _normalize(messages: list[dict]) -> list[dict]:
+    """Collapse all `system` turns into one leading system message.
+
+    Infomaniak's vLLM backend (e.g. Apertus) rejects more than one `system`
+    message with "Invalid message role". The Anthropic adapter already folds
+    system turns; we do the same here so any caller (the buyer concierge sends
+    rules + RAG context as two system turns) works unchanged across providers.
+    """
+    msgs = list(messages)
+    system_parts = [m["content"] for m in msgs if m.get("role") == "system"]
+    rest = [m for m in msgs if m.get("role") != "system"]
+    out: list[dict] = []
+    if system_parts:
+        out.append({"role": "system", "content": "\n\n".join(system_parts)})
+    out.extend(rest)
+    return out
+
+
 def chat(
     config: dict,
     messages: list[dict],
@@ -54,7 +72,7 @@ def chat(
     model = config.get("model") or "mixtral"
     kwargs: dict = {
         "model": model,
-        "messages": list(messages),
+        "messages": _normalize(messages),
         "max_tokens": max_tokens,
         "temperature": temperature,
     }

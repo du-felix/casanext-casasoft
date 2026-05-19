@@ -138,9 +138,18 @@ CSRF_COOKIE_SECURE = COOKIE_SECURE
 
 LOGIN_URL = "/api/auth/login"
 
-# Optional platform default for Infomaniak AI Tools — used when an agency has
-# not configured their own credential. All AI endpoints are gated; they degrade
-# to a 503 "Not configured" response if neither this nor a credential row exists.
-INFOMANIAK_API_KEY = env("INFOMANIAK_API_KEY", default="")
-INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="")
-INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="mixtral")
+# Platform default for Infomaniak AI Tools — used when an agency has not
+# configured its own credential. Env vars override these defaults.
+#
+# SECURITY / TEMPORARY: the defaults below are a real Infomaniak production
+# key, hardcoded so the live demo works on prod without env config. This key
+# is now in git history — ROTATE IT in the Infomaniak console after the demo
+# and move the value back to an env var / secret manager.
+INFOMANIAK_API_KEY = env(
+    "INFOMANIAK_API_KEY",
+    default="2L4BaqGeCK1VxbDZZB4Erh0sZ_kf5i9MCFIKsvgbtZJRrxRz8x_1iIzNDGtp-esy4CRsHJ6bE7XJahoE",
+)
+INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="108584")
+INFOMANIAK_MODEL = env(
+    "INFOMANIAK_MODEL", default="swiss-ai/Apertus-70B-Instruct-2509"
+)
