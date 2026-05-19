@@ -7,6 +7,13 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 from ninja.pagination import LimitOffsetPagination, paginate
 
+try:
+    from apps.openapi.events import emit as emit_webhook
+except Exception:  # noqa: BLE001 — webhook emission is best-effort
+
+    def emit_webhook(*args, **kwargs):  # type: ignore[misc]
+        return None
+
 from .models import Lead
 
 router = Router(tags=["leads"])
@@ -114,35 +121,42 @@ def create_lead(request: HttpRequest, payload: LeadIn):
         assigned_to=request.user,
         **payload.dict(),
     )
-    try:
-        from apps.openapi.events import emit
-        emit(lead.agency_id, "lead.created", {"id": lead.id, "stage": lead.stage})
-    except Exception:  # noqa: BLE001
-        pass
-    return _lead_dict(lead)
+    out = _lead_dict(lead)
+    emit_webhook(lead.agency_id, "lead.created", out)
+    return out
 
 
 @router.patch("/{lead_id}/stage", response=LeadOut)
 def update_stage(request: HttpRequest, lead_id: int, payload: StageUpdate):
-    lead = get_object_or_404(Lead, pk=lead_id)
-    previous = lead.stage
+    lead = get_object_or_404(
+        Lead.objects.select_related("contact", "property"), pk=lead_id
+    )
+    old_stage = lead.stage
     lead.stage = payload.stage
     lead.save(update_fields=["stage", "updated_at"])
-    from apps.contacts.activity import log as log_activity
 
-    log_activity(
-        lead.contact_id,
-        "status_change",
-        f"Lead stage: {previous} → {payload.stage}",
-        related_property_id=lead.property_id,
-        user=request.user,
+    if payload.stage != old_stage:
+        from apps.contacts.activity import log
+        from .models import Stage
+
+        labels = dict(Stage.choices)
+        log(
+            contact_id=lead.contact_id,
+            kind="status_change",
+            title=f"Lead stage: {labels.get(old_stage, old_stage)} → "
+            f"{labels.get(lead.stage, lead.stage)}",
+            body=lead.title,
+            related_property=lead.property_id,
+            user=request.user,
+        )
+    out = _lead_dict(lead)
+    emit_webhook(
+        lead.agency_id,
+        "lead.stage_changed",
+        {"from": old_stage, "to": lead.stage, "lead": out},
     )
-    try:
-        from apps.openapi.events import emit
-        emit(lead.agency_id, "lead.stage_changed", {"id": lead.id, "stage": lead.stage, "previous": previous})
-    except Exception:  # noqa: BLE001
-        pass
-    return _lead_dict(lead)
+    emit_webhook(lead.agency_id, "lead.updated", out)
+    return out
 
 
 def _lead_dict(lead: Lead) -> dict:

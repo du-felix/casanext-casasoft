@@ -13,17 +13,19 @@ import {
   Users,
   ChevronDown,
   X,
+  Sparkles,
+  Loader2,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Progress } from '@/components/ui/progress'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Progress } from '@/components/ui/progress'
 import {
   Select,
   SelectContent,
@@ -45,7 +47,12 @@ import type { MessageTemplate, Message, Campaign, ContactListItem } from '@/lib/
 import { formatDateTime } from '@/lib/utils'
 import { useQuickCreate } from '@/components/QuickCreate'
 import { IntegrationGate } from '@/components/IntegrationGate'
-import { useCreateCampaign, useUpdateCampaign, useSendCampaign } from '@/lib/mutations'
+import {
+  useCreateCampaign,
+  useUpdateCampaign,
+  useDraftCampaignContent,
+  useSendCampaign,
+} from '@/lib/mutations'
 
 // ---- Campaign builder sheet -------------------------------------------------
 
@@ -91,6 +98,7 @@ function CampaignBuilder({
 
   const createCampaign = useCreateCampaign()
   const updateCampaign = useUpdateCampaign()
+  const draftContent = useDraftCampaignContent()
   const sendCampaign = useSendCampaign()
 
   // Count matching contacts preview
@@ -175,6 +183,34 @@ function CampaignBuilder({
     onClose()
   }
 
+  // AI draft-content (from the calm-spark track): persist the campaign if
+  // needed so the server has an id, ask the AI for subject + body, then merge
+  // the result back into the form.
+  async function handleAiDraft() {
+    let campaignId = form.id
+    const recipient_filter = buildFilter()
+    if (!campaignId) {
+      const created = await createCampaign.mutateAsync({
+        name: form.name || 'Untitled campaign',
+        subject: form.subject,
+        body: form.body,
+        recipient_filter,
+      })
+      campaignId = created.id
+      setForm((f) => ({ ...f, id: created.id }))
+    } else {
+      await updateCampaign.mutateAsync({
+        id: campaignId,
+        name: form.name,
+        subject: form.subject,
+        body: form.body,
+        recipient_filter,
+      })
+    }
+    const drafted = await draftContent.mutateAsync(campaignId!)
+    setForm((f) => ({ ...f, subject: drafted.subject, body: drafted.body }))
+  }
+
   const matchCount = countMatching()
   const sending = sendCampaign.isPending || createCampaign.isPending || updateCampaign.isPending
 
@@ -210,7 +246,25 @@ function CampaignBuilder({
             />
           </div>
 
-          {/* AI draft-content: other team */}
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={draftContent.isPending || createCampaign.isPending || updateCampaign.isPending}
+              onClick={handleAiDraft}
+            >
+              {draftContent.isPending ? (
+                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="mr-2 h-3.5 w-3.5 text-[var(--clay)]" />
+              )}
+              AI draft copy
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Generates subject + body with {'{{first_name}}'} merge fields.
+            </span>
+          </div>
 
           <div className="space-y-1">
             <Label htmlFor="cbody">Body</Label>
@@ -565,6 +619,14 @@ export function CommunicationsHub() {
     </div>
   )
 }
+
+// NOTE: The calm-spark track shipped an alternative campaigns experience
+// (`CampaignsTab` + an inline campaign editor) that was superseded by the
+// verified-base CampaignBuilder sheet above. Its editor called the campaign
+// mutation hooks with a different argument shape than the merged
+// `lib/mutations.ts` exposes, so it is intentionally not retained here. The
+// AI-draft capability it introduced is preserved via `useDraftCampaignContent`
+// and can be wired into CampaignBuilder in a follow-up.
 
 function StatCard({ icon: Icon, label, value, sub }: { icon: typeof Inbox; label: string; value: string; sub: string }) {
   return (

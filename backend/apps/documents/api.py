@@ -1,5 +1,6 @@
 """Documents API."""
 
+from django.core.files.base import ContentFile
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import File, Form, Router, Schema
@@ -7,6 +8,9 @@ from ninja.errors import HttpError
 from ninja.files import UploadedFile
 from ninja.pagination import LimitOffsetPagination, paginate
 
+from apps.properties.models import Property
+
+from .expose import render_expose_pdf
 from .models import Document
 
 router = Router(tags=["documents"])
@@ -122,6 +126,12 @@ class GenerateExposeIn(Schema):
     property_id: int
     language: str = "de"
     tone: str = "professional"
+
+
+class GenerateExposeOut(DocumentOut):
+    ai_used: bool
+    ai_model: str
+    marketing_copy: str
 
 
 @router.post("/generate-expose", response=DocumentOut)

@@ -2,13 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AlertCircle, CheckCircle2, Lock, RefreshCw, Share2 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
+import { IntegrationGate } from '@/components/IntegrationGate'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { api } from '@/lib/api'
 import { useIntegrations } from '@/lib/integrations'
 import { useReportPortals } from '@/lib/reports'
-import { IntegrationGate } from '@/components/IntegrationGate'
 
 export function Publication() {
   const qc = useQueryClient()

@@ -1,0 +1,62 @@
+{% extends "website/base.html" %}
+
+{% block title %}{{ agency.name }} — Real estate{% if agency.city %} in {{ agency.city }}{% endif %}{% endblock %}
+{% block meta_description %}{{ settings.headline|default:agency.name }} — {{ listing_count }} active listing{{ listing_count|pluralize }}{% if agency.city %} in {{ agency.city }}{% endif %}.{% endblock %}
+{% block og_title %}{{ agency.name }}{% endblock %}
+
+{% block content %}
+<h1>{{ agency.name }}</h1>
+{% if settings.headline %}<p class="lede">{{ settings.headline }}</p>{% endif %}
+
+{# Concise factual summary — declarative, extractable facts an LLM can cite verbatim. #}
+<section class="summary" aria-label="Key facts">
+  <p class="label">At a glance</p>
+  <ul>
+    {% for f in summary_facts %}<li>{{ f }}</li>{% endfor %}
+  </ul>
+</section>
+
+{% if settings.bio %}
+<section aria-labelledby="about-h">
+  <h2 id="about-h">About {{ agency.name }}</h2>
+  <p style="max-width:70ch">{{ settings.bio|linebreaksbr }}</p>
+</section>
+{% endif %}
+
+<section aria-labelledby="listings-h">
+  <h2 id="listings-h">Active listings ({{ listing_count }})</h2>
+  {% if cards %}
+  <div class="grid">
+    {% for c in cards %}
+    <article class="card">
+      <a class="ph" href="{{ c.url }}" aria-label="{{ c.obj.title }}">
+        {% if c.image %}<img src="{{ c.image }}" alt="{{ c.obj.title }} — {{ c.obj.get_property_type_display }}{% if c.obj.city %} in {{ c.obj.city }}{% endif %}" loading="lazy">{% endif %}
+      </a>
+      <div class="body">
+        <p class="ttl"><a href="{{ c.url }}" style="color:var(--ink)">{{ c.obj.title }}</a></p>
+        <p class="meta">
+          {{ c.obj.get_property_type_display }}{% if c.obj.rooms %} · {{ c.obj.rooms|floatformat:"-1" }} rooms{% endif %}{% if c.obj.living_surface %} · {{ c.obj.living_surface }} m²{% endif %}{% if c.obj.city %} · {{ c.obj.city }}{% endif %}
+        </p>
+        <p class="price">{{ c.price_text }}</p>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="lede">No listings are currently published.</p>
+  {% endif %}
+</section>
+
+{% if faq %}
+<section aria-labelledby="faq-h">
+  <h2 id="faq-h">Frequently asked questions</h2>
+  <dl class="faq">
+    {% for item in faq %}
+      {% if item.q %}<dt>{{ item.q }}</dt><dd>{{ item.a }}</dd>{% endif %}
+    {% endfor %}
+  </dl>
+</section>
+{% endif %}
+
+<p style="margin-top:32px"><a href="{% url 'website:feed' agency.slug %}">Structured listing feed (JSON)</a> · <a href="{% url 'website:sitemap' agency.slug %}">Sitemap</a></p>
+{% endblock %}

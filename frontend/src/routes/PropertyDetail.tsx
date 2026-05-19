@@ -13,6 +13,7 @@ import {
   Edit,
   Share2,
   Send,
+  Sparkles,
   Globe,
   CheckCircle2,
   AlertCircle,
@@ -26,20 +27,28 @@ import {
   Calculator,
   Gauge,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { api } from '@/lib/api'
+import { useGenerateExpose } from '@/lib/mutations'
 import type { PropertyDetail as P } from '@/lib/types'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, PROPERTY_TYPE_LABEL, OFFER_TYPE_LABEL } from '@/lib/labels'
@@ -171,6 +180,7 @@ export function PropertyDetail() {
   const qc = useQueryClient()
   const [newNote, setNewNote] = useState('')
   const [newNoteColor, setNewNoteColor] = useState('yellow')
+  const [exposeOpen, setExposeOpen] = useState(false)
 
   const query = useQuery({
     queryKey: ['property', id],
@@ -257,6 +267,13 @@ export function PropertyDetail() {
             }}
           >
             <Share2 className="mr-2 h-4 w-4" /> Share
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setExposeOpen(true)}
+          >
+            <Sparkles className="mr-2 h-4 w-4" /> Generate exposé
           </Button>
           <Button
             variant="outline"
@@ -716,7 +733,94 @@ export function PropertyDetail() {
           </Card>
         </div>
       </div>
+
+      <GenerateExposeDialog
+        open={exposeOpen}
+        onOpenChange={setExposeOpen}
+        propertyId={p.id}
+        propertyTitle={p.title}
+      />
     </div>
+  )
+}
+
+function GenerateExposeDialog({
+  open,
+  onOpenChange,
+  propertyId,
+  propertyTitle,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  propertyId: number
+  propertyTitle: string
+}) {
+  const [language, setLanguage] = useState('en')
+  const [tone, setTone] = useState('confident')
+  const generate = useGenerateExpose()
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Generate exposé PDF</DialogTitle>
+          <DialogDescription>
+            AI-written marketing copy for <span className="font-medium">{propertyTitle}</span> on
+            a branded A4 brochure. Saved to Documents and linked to this property.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid grid-cols-2 gap-3 py-2">
+          <div className="space-y-1.5">
+            <Label>Language</Label>
+            <Select value={language} onValueChange={setLanguage}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="de">German</SelectItem>
+                <SelectItem value="fr">French</SelectItem>
+                <SelectItem value="it">Italian</SelectItem>
+                <SelectItem value="en">English</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Tone</Label>
+            <Select value={tone} onValueChange={setTone}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="confident">Confident</SelectItem>
+                <SelectItem value="warm">Warm</SelectItem>
+                <SelectItem value="luxury">Luxury</SelectItem>
+                <SelectItem value="factual">Factual</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+            disabled={generate.isPending}
+            onClick={() =>
+              generate.mutate(
+                { property_id: propertyId, language, tone },
+                { onSuccess: () => onOpenChange(false) },
+              )
+            }
+          >
+            <Sparkles className="mr-2 h-4 w-4" />
+            {generate.isPending ? 'Generating…' : 'Generate PDF'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

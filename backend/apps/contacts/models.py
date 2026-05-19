@@ -139,6 +139,40 @@ class SearchProfile(models.Model):
         return f"{self.title} ({self.contact.display_name})"
 
 
+class BuyerProfile(models.Model):
+    """An LLM-distilled, evolving understanding of what a buyer actually wants.
+
+    One row per contact (nullable — only buyers/prospects with enough signal
+    get one). Unlike the static `SearchProfile` (an explicit wish-list the
+    agent typed in) this is *derived* from behaviour: activity timeline,
+    email history, viewings attended, cross-listing inquiries. It is
+    re-computed (debounced) whenever new activity is logged so it "evolves."
+
+    `signals_json` holds the structured extraction (needs / concerns /
+    budget flexibility / intent / cross-listing interest). `budget_estimate`
+    is fed back into `apps/ai/matching.py` scoring.
+    """
+
+    contact = models.OneToOneField(
+        Contact, on_delete=models.CASCADE, related_name="buyer_profile"
+    )
+    summary = models.TextField(blank=True)
+    signals_json = models.JSONField(default=dict, blank=True)
+    budget_estimate = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    confidence = models.FloatField(default=0.0)  # 0..1, model self-assessed
+    refreshed_at = models.DateTimeField(null=True, blank=True)  # last refresh() run
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"BuyerProfile<{self.contact.display_name}>"
+
+
 class ContactActivity(models.Model):
     """Activity timeline for a contact."""
 

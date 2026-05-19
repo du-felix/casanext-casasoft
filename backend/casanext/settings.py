@@ -149,6 +149,10 @@ CSRF_TRUSTED_ORIGINS = env.list(
     + ["https://casanext-production.up.railway.app"],
 )
 
+# Absolute origin the campaign open-pixel / click-redirect URLs are built
+# against (A5). In dev the backend serves these directly on :8000.
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="http://localhost:8000")
+
 # Cross-origin cookies. In prod (DEBUG=False) the SPA and API are on different
 # domains, so the browser only sends the session/CSRF cookies cross-site when
 # SameSite=None AND Secure=True (Railway terminates TLS, so Secure is fine).
@@ -181,3 +185,9 @@ INFOMANIAK_API_KEY = env(
 )
 INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="108584")
 INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="moonshotai/Kimi-K2.6")
+
+# Evolving AI buyer profiles (B1). A profile is re-derived from the contact's
+# behaviour at most once per this many hours — the auto-logging helper calls
+# refresh() on every new activity but it no-ops if a fresh-enough profile
+# exists. Set to 0 to refresh on every activity (useful in demos).
+BUYER_PROFILE_REFRESH_HOURS = env.int("BUYER_PROFILE_REFRESH_HOURS", default=12)

@@ -27,6 +27,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { initials } from '@/lib/utils'
 import { api } from '@/lib/api'
 import { useSmartReply } from '@/lib/ai'
+import { useAutoDraftMessage } from '@/lib/mutations'
 
 interface InboxRow {
   id: number
@@ -47,11 +48,14 @@ interface InboxRow {
   read: boolean
   starred: boolean
   replied: boolean
+  auto_drafted: boolean
 }
 
 interface InboxDetail extends InboxRow {
   body_text: string
   body_html: string
+  draft_id: number | null
+  draft_body: string
 }
 
 const INTENT_TONE: Record<InboxRow['intent'], string> = {
@@ -127,6 +131,8 @@ export function UnifiedInbox() {
     },
   })
 
+  const autoDraft = useAutoDraftMessage()
+
   const reply = useMutation({
     mutationFn: async ({ id, body, subject }: { id: number; body: string; subject?: string }) =>
       (await api.post(`/communications/inbox/${id}/reply`, { body, subject })).data,
@@ -141,6 +147,25 @@ export function UnifiedInbox() {
 
   const items = listQ.data || []
   const active = detailQ.data
+
+  // B1: the sender's evolving buyer profile — the broker-relevant context to
+  // read before replying. Replaces the seeded per-message ai_summary when a
+  // linked contact has one.
+  const buyerProfileQ = useQuery({
+    queryKey: ['buyer-profile', active?.contact_id],
+    queryFn: async () => {
+      const res = await api.get<{
+        summary: string
+        confidence: number
+        budget_estimate: string | null
+        signals_json: { intent?: string; budget_flex?: string }
+        configured: boolean
+      }>(`/contacts/${active!.contact_id}/buyer-profile`)
+      return res.data
+    },
+    enabled: !!active?.contact_id,
+  })
+  const buyerProfile = buyerProfileQ.data
 
   return (
     <div className="space-y-6">
@@ -265,6 +290,12 @@ export function UnifiedInbox() {
                         {t.portal_source}
                       </Badge>
                     )}
+                    {t.auto_drafted && (
+                      <Badge className="border-0 bg-[var(--clay-soft-strong)] text-[9px] text-[var(--clay)]">
+                        <Sparkles className="mr-0.5 h-2.5 w-2.5" />
+                        AI drafted
+                      </Badge>
+                    )}
                     {t.starred && <Star className="ml-auto h-3 w-3 fill-amber-400 text-amber-400" />}
                   </div>
                 </button>
@@ -294,7 +325,21 @@ export function UnifiedInbox() {
                     {active.related_property_title && <span>· {active.related_property_title}</span>}
                   </div>
                 </div>
-                <div className="flex gap-1">
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => autoDraft.mutate(active.id)}
+                    disabled={autoDraft.isPending}
+                    className="mr-1"
+                  >
+                    {autoDraft.isPending ? (
+                      <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="mr-2 h-3.5 w-3.5 text-[var(--clay)]" />
+                    )}
+                    AI auto-draft
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -317,15 +362,68 @@ export function UnifiedInbox() {
                 </div>
               </div>
 
-              {active.ai_summary && (
+              {buyerProfile?.summary ? (
                 <div className="border-b bg-[var(--clay-soft)] px-4 py-3">
                   <div className="flex items-start gap-2">
                     <Sparkles className="mt-0.5 h-3.5 w-3.5 text-[var(--clay)]" />
                     <div className="flex-1">
-                      <div className="text-xs font-medium text-[var(--clay)]">AI · Intent summary</div>
-                      <p className="mt-1 text-xs text-foreground/85">{active.ai_summary}</p>
+                      <div className="flex items-center gap-2">
+                        <div className="text-xs font-medium text-[var(--clay)]">
+                          AI · Buyer profile
+                        </div>
+                        {buyerProfile.signals_json?.intent && (
+                          <span className="rounded-sm bg-[var(--clay)]/10 px-1.5 py-0.5 text-[10px] font-medium capitalize text-[var(--clay)]">
+                            {buyerProfile.signals_json.intent}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs text-foreground/85">
+                        {buyerProfile.summary}
+                      </p>
+                      {buyerProfile.budget_estimate && (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          Inferred budget ~CHF{' '}
+                          {Number(buyerProfile.budget_estimate).toLocaleString('de-CH')}
+                          {buyerProfile.signals_json?.budget_flex
+                            ? ` · ${buyerProfile.signals_json.budget_flex}`
+                            : ''}
+                        </p>
+                      )}
                     </div>
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                  </div>
+                </div>
+              ) : (
+                active.ai_summary && (
+                  <div className="border-b bg-[var(--clay-soft)] px-4 py-3">
+                    <div className="flex items-start gap-2">
+                      <Sparkles className="mt-0.5 h-3.5 w-3.5 text-[var(--clay)]" />
+                      <div className="flex-1">
+                        <div className="text-xs font-medium text-[var(--clay)]">AI · Intent summary</div>
+                        <p className="mt-1 text-xs text-foreground/85">{active.ai_summary}</p>
+                      </div>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                    </div>
+                  </div>
+                )
+              )}
+
+              {active.auto_drafted && active.draft_body && (
+                <div className="border-b border-[var(--clay)]/20 bg-[var(--clay-soft)] px-4 py-3">
+                  <div className="flex items-start gap-2">
+                    <Sparkles className="mt-0.5 h-3.5 w-3.5 text-[var(--clay)]" />
+                    <div className="flex-1">
+                      <div className="text-xs font-medium text-[var(--clay)]">
+                        AI auto-drafted reply
+                      </div>
+                      <p className="mt-1 whitespace-pre-line text-xs text-foreground/85">
+                        {active.draft_body}
+                      </p>
+                      <p className="mt-1.5 text-[10px] text-muted-foreground">
+                        Loaded into the composer below. Review, edit, then save —
+                        SMTP send stays gated until an email provider is connected.
+                      </p>
+                    </div>
                   </div>
                 </div>
               )}
@@ -336,8 +434,10 @@ export function UnifiedInbox() {
 
               <div className="border-t p-3">
                 <ReplyComposer
+                  key={`${active.id}:${active.draft_id ?? 'none'}`}
                   threadFrom={active.from_name || active.from_address}
                   threadText={active.body_text}
+                  initialDraft={active.draft_body || ''}
                   onSend={(body) => reply.mutate({ id: active.id, body })}
                   sending={reply.isPending}
                 />
@@ -353,15 +453,17 @@ export function UnifiedInbox() {
 function ReplyComposer({
   threadFrom,
   threadText,
+  initialDraft = '',
   onSend,
   sending,
 }: {
   threadFrom: string
   threadText: string
+  initialDraft?: string
   onSend: (body: string) => void
   sending: boolean
 }) {
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(initialDraft)
   const smart = useSmartReply()
 
   return (

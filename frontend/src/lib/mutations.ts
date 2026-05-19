@@ -1,6 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from './api'
+import type {
+  PropertyListItem,
+  SmartListingPersona,
+  SmartListingPublic,
+  WebsiteSettings,
+} from './types'
 
 interface CreateOptions {
   invalidates: string[][] // list of queryKeys to invalidate
@@ -210,6 +216,39 @@ export function useCreateActivity(contactId: number) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['contact', String(contactId)] })
       toast.success('Activity logged')
+    },
+  })
+}
+
+export function useGenerateExpose() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      property_id: number
+      language?: string
+      tone?: string
+    }) => {
+      const res = await api.post('/documents/generate-expose', payload)
+      return res.data as {
+        id: number
+        name: string
+        file_url: string
+        ai_used: boolean
+        ai_model: string
+        marketing_copy: string
+      }
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['documents'] })
+      qc.invalidateQueries({ queryKey: ['ai', 'usage-stats'] })
+      toast.success('Exposé generated', {
+        description: data.ai_used
+          ? `AI copy via ${data.ai_model}. PDF saved to Documents.`
+          : 'PDF saved to Documents (AI not configured — used the listing description).',
+      })
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not generate the exposé.')
     },
   })
 }
@@ -459,6 +498,45 @@ export function useMintOwnerLink() {
   })
 }
 
+// ---------- A3 · Auto-responder --------------------------------------------
+
+export function useUpsertAutoResponderRule() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      intent: string
+      enabled: boolean
+      auto_send: boolean
+      template_id: number | null
+      tone: string
+    }) => (await api.put('/communications/autoresponder-rules', payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['communications', 'autoresponder-rules'] })
+      toast.success('Auto-responder rule saved')
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not save rule'),
+  })
+}
+
+export function useAutoDraftMessage() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      (await api.post<{ ok: boolean; drafted: boolean; draft_id: number | null; draft_body: string; reason: string }>(
+        `/communications/inbox/${id}/auto-draft`,
+      )).data,
+    onSuccess: (data, id) => {
+      qc.invalidateQueries({ queryKey: ['inbox'] })
+      qc.invalidateQueries({ queryKey: ['inbox', 'detail', id] })
+      if (data.drafted) toast.success(`AI draft ready — ${data.reason}`)
+      else toast.message(data.reason)
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not auto-draft'),
+  })
+}
+
 // ---- A5: Campaigns --------------------------------------------------------
 
 export function useCreateCampaign() {
@@ -495,6 +573,25 @@ export function useUpdateCampaign() {
   })
 }
 
+export function useDraftCampaignContent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      (await api.post<{ subject: string; body: string; model: string; ai: boolean }>(
+        `/communications/campaigns/${id}/draft-content`,
+      )).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] })
+      toast.success('AI generated the campaign copy')
+    },
+    onError: (err: any) => {
+      const detail = err?.response?.data?.detail
+      if (err?.response?.status === 503) toast.error(detail || 'AI not configured')
+      else toast.error(detail || 'AI request failed')
+    },
+  })
+}
+
 export function useSendCampaign() {
   const qc = useQueryClient()
   return useMutation({
@@ -512,6 +609,91 @@ export function useSendCampaign() {
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.detail || 'Could not send campaign.')
+    },
+  })
+}
+
+// ---------- Social publishing (C2) ------------------------------------------
+
+/** Lightweight property picker for the social-post dialog. */
+export function usePropertyOptions() {
+  return useQuery({
+    queryKey: ['properties', { social: true }],
+    queryFn: async (): Promise<PropertyListItem[]> => {
+      const res = await api.get<{ items: PropertyListItem[]; count: number }>(
+        '/properties/',
+        { params: { limit: 100 } },
+      )
+      return res.data.items
+    },
+    staleTime: 60_000,
+  })
+}
+
+export interface SocialPostResult {
+  ok: boolean
+  status: string
+  message: string
+  channel: string
+  caption: string
+  image_url: string | null
+  ai_used: boolean
+  ai_model: string
+}
+
+export function useSocialPost() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      property_id: number
+      channel: string
+      language?: string
+      caption?: string
+    }) => {
+      const { property_id, ...body } = payload
+      const res = await api.post<SocialPostResult>(
+        `/integrations/social/${property_id}/post`,
+        body,
+      )
+      return res.data
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['integrations'] })
+      qc.invalidateQueries({ queryKey: ['ai', 'usage-stats'] })
+      if (data.ok) toast.success(data.message)
+      else if (data.status === 'not_configured') toast.message(data.message)
+      else toast.error(data.message)
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not post to social'),
+  })
+}
+
+// ---------- Smart Listing (C1) ----------------------------------------------
+
+/**
+ * Loads (and warms) the persona-tailored public listing payload. Hits the
+ * same PUBLIC endpoint the visitor page uses, so the in-app preview is the
+ * real thing — not a mock. Each call also bumps the server view counter, so
+ * we only fetch when a property + persona is actually selected.
+ */
+export function useSmartListingPreview(
+  agencySlug: string | undefined,
+  propertyId: number | null,
+  persona: SmartListingPersona,
+) {
+  return useQuery<SmartListingPublic>({
+    queryKey: ['smart-listing', agencySlug, propertyId, persona],
+    enabled: Boolean(agencySlug && propertyId),
+    retry: 0,
+    queryFn: async () => {
+      const res = await api.get<SmartListingPublic>(
+        `/public/listing/${encodeURIComponent(
+          agencySlug as string,
+        )}/${propertyId}`,
+        { params: { persona } },
+      )
+      return res.data
     },
   })
 }
@@ -626,6 +808,42 @@ export function useSaveWebsiteTheme() {
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.detail || 'Could not save website theme.')
+    },
+  })
+}
+
+/* ------------------------------------------------------------------ */
+/* D1 — Public GEO website settings                                    */
+/* ------------------------------------------------------------------ */
+
+/** Current agency's public-website configuration. */
+export function useWebsiteSettings() {
+  return useQuery<WebsiteSettings>({
+    queryKey: ['website-settings'],
+    queryFn: async () =>
+      (await api.get<WebsiteSettings>('/agencies/website-settings')).data,
+  })
+}
+
+/** PATCH the public-website configuration (toggle, bio, FAQ, listing mode). */
+export function useUpdateWebsiteSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: Partial<WebsiteSettings>) => {
+      const res = await api.patch<WebsiteSettings>(
+        '/agencies/website-settings',
+        payload,
+      )
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['website-settings'] })
+      toast.success('Public website settings saved')
+    },
+    onError: (err: any) => {
+      toast.error(
+        err?.response?.data?.detail || 'Could not save website settings.',
+      )
     },
   })
 }

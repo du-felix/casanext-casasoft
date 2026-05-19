@@ -95,8 +95,35 @@ def _within(value, lo, hi) -> bool | None:
     return True
 
 
+def _buyer_budget(contact_id: int) -> Decimal | None:
+    """B1 feedback: the evolving BuyerProfile's inferred budget, if any.
+
+    Used to tighten/relax the price band when the explicit SearchProfile
+    leaves it open — the profile *learned* a budget from behaviour even
+    though the buyer never typed one into a wish-list.
+    """
+    try:
+        from apps.contacts.models import BuyerProfile
+
+        bp = (
+            BuyerProfile.objects.filter(contact_id=contact_id)
+            .only("budget_estimate")
+            .first()
+        )
+    except Exception:  # noqa: BLE001 — scorer must work without B1
+        return None
+    return bp.budget_estimate if bp else None
+
+
 def score_match(prop: Property, sp: SearchProfile) -> int:
-    """Return 0-100. The cheap version: fixed weights, no LLM."""
+    """Return 0-100. The cheap version: fixed weights, no LLM.
+
+    When the search profile has no explicit price ceiling but the contact's
+    evolving BuyerProfile (B1) inferred a budget, that estimate is used as a
+    soft ceiling (+25% headroom) instead of giving free "no preference"
+    credit — so a buyer who only ever looks at CHF 800k flats stops matching
+    CHF 3M villas.
+    """
     if not sp.is_active:
         return 0
 
@@ -140,11 +167,19 @@ def score_match(prop: Property, sp: SearchProfile) -> int:
     if place_ok:
         score += weights["place"]
 
-    # price
-    price_check = _within(prop.price, sp.min_price, sp.max_price)
+    # price — fall back to the B1-inferred budget when the wish-list is open
+    eff_min = sp.min_price
+    eff_max = sp.max_price
+    used_budget = False
+    if eff_max is None:
+        learned = _buyer_budget(sp.contact_id)
+        if learned is not None:
+            eff_max = learned * Decimal("1.25")  # soft ceiling, some headroom
+            used_budget = True
+    price_check = _within(prop.price, eff_min, eff_max)
     if price_check is True:
         score += weights["price"]
-    elif price_check is None:
+    elif price_check is None and not used_budget:
         score += weights["price"]
 
     # rooms — handle Decimal vs Decimal
