@@ -65,10 +65,11 @@ Keep this docstring authoritative: if you add a seam, document it here.
 
 from __future__ import annotations
 
+import base64
 from functools import wraps
 
 from django.core.cache import cache
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import Router, Schema
@@ -291,3 +292,80 @@ def owner_report(request: HttpRequest, token: str):
         "report_html": render_report_html(data),
         "document_url": (doc.file.url if doc and doc.file else None),
     }
+
+
+# ---------------------------------------------------------------------------
+# A5 — Campaign open/click tracking. The ONLY sanctioned write side-effects on
+# this router: narrow analytics counter bumps inside otherwise-GET endpoints.
+# Idempotent + best-effort — a tracking pixel must never 500 or leak which ids
+# are valid.
+# ---------------------------------------------------------------------------
+
+# base64 of the 43-byte transparent GIF89a 1×1 pixel.
+_PIXEL_GIF = base64.b64decode(
+    "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+)
+
+
+@router.get("/t/open/{mid}.gif")
+@rate_limit("track", limit=600)
+def track_open(request: HttpRequest, mid: str):
+    from django.db.models import F
+
+    from apps.communications.models import Campaign, Message
+
+    msg = (
+        Message.objects.filter(tracking_id=mid)
+        .only("id", "opened_at", "campaign_id")
+        .first()
+    )
+    if msg is not None and msg.opened_at is None:
+        msg.opened_at = timezone.now()
+        msg.save(update_fields=["opened_at"])
+        if msg.campaign_id:
+            Campaign.objects.filter(id=msg.campaign_id).update(
+                opened_count=F("opened_count") + 1
+            )
+    resp = HttpResponse(_PIXEL_GIF, content_type="image/gif")
+    resp["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
+
+
+@router.get("/t/click/{mid}")
+@rate_limit("track", limit=600)
+def track_click(request: HttpRequest, mid: str, u: str = ""):
+    from django.db.models import F
+
+    from apps.communications.models import Campaign, Message
+
+    msg = (
+        Message.objects.filter(tracking_id=mid)
+        .only("id", "clicked_at", "opened_at", "campaign_id")
+        .first()
+    )
+    if msg is not None:
+        fields = []
+        if msg.clicked_at is None:
+            msg.clicked_at = timezone.now()
+            fields.append("clicked_at")
+            if msg.campaign_id:
+                Campaign.objects.filter(id=msg.campaign_id).update(
+                    clicked_count=F("clicked_count") + 1
+                )
+        if msg.opened_at is None:  # a click implies an open
+            msg.opened_at = timezone.now()
+            fields.append("opened_at")
+            if msg.campaign_id:
+                Campaign.objects.filter(id=msg.campaign_id).update(
+                    opened_count=F("opened_count") + 1
+                )
+        if fields:
+            msg.save(update_fields=fields)
+    target = u or "/"
+    if not (
+        target.startswith("http://")
+        or target.startswith("https://")
+        or target.startswith("/")
+    ):
+        target = "/"  # never open-redirect to a scheme-relative / javascript: URL
+    return HttpResponseRedirect(target)

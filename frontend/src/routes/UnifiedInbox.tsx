@@ -27,6 +27,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { initials } from '@/lib/utils'
 import { api } from '@/lib/api'
 import { useSmartReply } from '@/lib/ai'
+import { useAutoDraftMessage } from '@/lib/mutations'
 
 interface InboxRow {
   id: number
@@ -47,11 +48,14 @@ interface InboxRow {
   read: boolean
   starred: boolean
   replied: boolean
+  auto_drafted: boolean
 }
 
 interface InboxDetail extends InboxRow {
   body_text: string
   body_html: string
+  draft_id: number | null
+  draft_body: string
 }
 
 const INTENT_TONE: Record<InboxRow['intent'], string> = {
@@ -126,6 +130,8 @@ export function UnifiedInbox() {
       toast.success('Archived')
     },
   })
+
+  const autoDraft = useAutoDraftMessage()
 
   const reply = useMutation({
     mutationFn: async ({ id, body, subject }: { id: number; body: string; subject?: string }) =>
@@ -284,6 +290,12 @@ export function UnifiedInbox() {
                         {t.portal_source}
                       </Badge>
                     )}
+                    {t.auto_drafted && (
+                      <Badge className="border-0 bg-[var(--clay-soft-strong)] text-[9px] text-[var(--clay)]">
+                        <Sparkles className="mr-0.5 h-2.5 w-2.5" />
+                        AI drafted
+                      </Badge>
+                    )}
                     {t.starred && <Star className="ml-auto h-3 w-3 fill-amber-400 text-amber-400" />}
                   </div>
                 </button>
@@ -313,7 +325,21 @@ export function UnifiedInbox() {
                     {active.related_property_title && <span>· {active.related_property_title}</span>}
                   </div>
                 </div>
-                <div className="flex gap-1">
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => autoDraft.mutate(active.id)}
+                    disabled={autoDraft.isPending}
+                    className="mr-1"
+                  >
+                    {autoDraft.isPending ? (
+                      <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="mr-2 h-3.5 w-3.5 text-[var(--clay)]" />
+                    )}
+                    AI auto-draft
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -382,14 +408,36 @@ export function UnifiedInbox() {
                 )
               )}
 
+              {active.auto_drafted && active.draft_body && (
+                <div className="border-b border-[var(--clay)]/20 bg-[var(--clay-soft)] px-4 py-3">
+                  <div className="flex items-start gap-2">
+                    <Sparkles className="mt-0.5 h-3.5 w-3.5 text-[var(--clay)]" />
+                    <div className="flex-1">
+                      <div className="text-xs font-medium text-[var(--clay)]">
+                        AI auto-drafted reply
+                      </div>
+                      <p className="mt-1 whitespace-pre-line text-xs text-foreground/85">
+                        {active.draft_body}
+                      </p>
+                      <p className="mt-1.5 text-[10px] text-muted-foreground">
+                        Loaded into the composer below. Review, edit, then save —
+                        SMTP send stays gated until an email provider is connected.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="flex-1 overflow-y-auto p-6">
                 <p className="whitespace-pre-line text-sm leading-relaxed">{active.body_text}</p>
               </div>
 
               <div className="border-t p-3">
                 <ReplyComposer
+                  key={`${active.id}:${active.draft_id ?? 'none'}`}
                   threadFrom={active.from_name || active.from_address}
                   threadText={active.body_text}
+                  initialDraft={active.draft_body || ''}
                   onSend={(body) => reply.mutate({ id: active.id, body })}
                   sending={reply.isPending}
                 />
@@ -405,15 +453,17 @@ export function UnifiedInbox() {
 function ReplyComposer({
   threadFrom,
   threadText,
+  initialDraft = '',
   onSend,
   sending,
 }: {
   threadFrom: string
   threadText: string
+  initialDraft?: string
   onSend: (body: string) => void
   sending: boolean
 }) {
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(initialDraft)
   const smart = useSmartReply()
 
   return (

@@ -22,6 +22,7 @@ import {
   KeyRound,
   Trash2,
   ExternalLink,
+  Bot,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -36,7 +37,7 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
-import { useUpdateProfile, useUpdateAgency } from '@/lib/mutations'
+import { useUpdateProfile, useUpdateAgency, useUpsertAutoResponderRule } from '@/lib/mutations'
 import { useIntegrations } from '@/lib/integrations'
 import {
   useCapabilities,
@@ -51,8 +52,9 @@ import {
   useTestWebhook,
   useSyncConnector,
 } from '@/lib/developer'
+import { IntegrationGate } from '@/components/IntegrationGate'
 import { api, API_BASE } from '@/lib/api'
-import type { Agency, User as UserT } from '@/lib/types'
+import type { Agency, User as UserT, AutoResponderRule, MessageTemplate } from '@/lib/types'
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -65,6 +67,7 @@ const TABS = [
   { id: 'integrations', label: 'Integrations', icon: Plug },
   { id: 'developer', label: 'Developer', icon: Code2 },
   { id: 'ai', label: 'AI', icon: Sparkles },
+  { id: 'autoresponder', label: 'Auto-responder', icon: Bot },
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security', icon: Shield },
 ]
@@ -110,6 +113,7 @@ export function Settings() {
           {tab === 'integrations' && <IntegrationsTab />}
           {tab === 'developer' && <DeveloperTab />}
           {tab === 'ai' && <AITab />}
+          {tab === 'autoresponder' && <AutoResponderTab />}
           {tab === 'billing' && <BillingTab />}
           {tab === 'security' && <SecurityTab />}
         </div>
@@ -1255,6 +1259,139 @@ function AITab() {
             </div>
           </>
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function AutoResponderTab() {
+  const rulesQ = useQuery({
+    queryKey: ['communications', 'autoresponder-rules'],
+    queryFn: async () =>
+      (await api.get<AutoResponderRule[]>('/communications/autoresponder-rules')).data,
+  })
+  const templatesQ = useQuery({
+    queryKey: ['communications', 'templates'],
+    queryFn: async () =>
+      (await api.get<MessageTemplate[]>('/communications/templates')).data,
+  })
+  const adapterQ = useQuery({
+    queryKey: ['communications', 'email-adapter-status'],
+    queryFn: async () =>
+      (await api.get<{ configured: boolean }>('/communications/email-adapter-status')).data,
+  })
+  const upsert = useUpsertAutoResponderRule()
+  const emailTemplates = (templatesQ.data || []).filter((t) => t.kind === 'email')
+
+  function save(r: AutoResponderRule, patch: Partial<AutoResponderRule>) {
+    const next = { ...r, ...patch }
+    upsert.mutate({
+      intent: next.intent,
+      enabled: next.enabled,
+      auto_send: next.auto_send,
+      template_id: next.template_id,
+      tone: next.tone || 'professional',
+    })
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Bot className="h-5 w-5 text-[var(--clay)]" /> Auto-responder
+        </CardTitle>
+        <CardDescription>
+          Per-intent AI reply rules. When enabled, an inbound message of that intent gets
+          an AI draft grounded in the linked property/contact. Auto-send actually delivers
+          it — that requires a connected email provider.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {rulesQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+
+        <IntegrationGate provider="imap" mode="inline" label="Email">
+          <p className="text-xs text-muted-foreground">
+            Email provider connected — auto-send will deliver drafts directly.
+          </p>
+        </IntegrationGate>
+
+        {(rulesQ.data || []).map((r) => (
+          <div key={r.intent} className="rounded-md border p-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="font-medium">{r.intent_label}</div>
+                <div className="text-xs text-muted-foreground">
+                  Intent <span className="font-mono">{r.intent}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-6">
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Draft</span>
+                  <Switch
+                    checked={r.enabled}
+                    onCheckedChange={(v) => save(r, { enabled: v })}
+                    disabled={upsert.isPending}
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Auto-send</span>
+                  <Switch
+                    checked={r.auto_send}
+                    onCheckedChange={(v) => save(r, { auto_send: v })}
+                    disabled={upsert.isPending || !r.enabled || !adapterQ.data?.configured}
+                  />
+                </label>
+              </div>
+            </div>
+            {r.enabled && (
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Template (optional)</Label>
+                  <Select
+                    value={r.template_id ? String(r.template_id) : 'none'}
+                    onValueChange={(v) =>
+                      save(r, { template_id: v === 'none' ? null : Number(v) })
+                    }
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No template — free AI draft</SelectItem>
+                      {emailTemplates.map((t) => (
+                        <SelectItem key={t.id} value={String(t.id)}>
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Tone</Label>
+                  <Select
+                    value={r.tone || 'professional'}
+                    onValueChange={(v) => save(r, { tone: v })}
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="professional">Professional</SelectItem>
+                      <SelectItem value="warm">Warm</SelectItem>
+                      <SelectItem value="concise">Concise</SelectItem>
+                      <SelectItem value="formal">Formal</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {!adapterQ.data?.configured && r.auto_send === false && (
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    Auto-send is locked until an email provider is connected in{' '}
+                    <a href="/integrations" className="text-[var(--clay)] hover:underline">
+                      Integrations
+                    </a>
+                    . Until then drafts wait for your review in the Inbox.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
       </CardContent>
     </Card>
   )
