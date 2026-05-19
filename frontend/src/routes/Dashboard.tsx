@@ -324,14 +324,14 @@ export function Dashboard() {
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle>My tasks</CardTitle>
-              <CardDescription>{tasksQ.data?.length ?? 0} open</CardDescription>
+              <CardDescription>{Array.isArray(tasksQ.data) ? tasksQ.data.length : 0} open</CardDescription>
             </div>
             <Button variant="outline" size="sm" asChild>
               <Link to="/tasks">All</Link>
             </Button>
           </CardHeader>
           <CardContent className="space-y-2">
-            {tasksQ.data?.slice(0, 6).map((t) => (
+            {(Array.isArray(tasksQ.data) ? tasksQ.data : []).slice(0, 6).map((t) => (
               <div key={t.id} className="flex items-start gap-3 rounded-md p-2 hover:bg-accent/50">
                 <span
                   className={`mt-1 h-2 w-2 rounded-full ${

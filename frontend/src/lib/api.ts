@@ -23,6 +23,21 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+// If the server returned HTML (e.g. Vercel 404 page, or a misrouted request),
+// turn it into a real error so TanStack Query falls through to its error state
+// instead of letting a string land in components that expect JSON / arrays.
+api.interceptors.response.use((response) => {
+  const ct = String(response.headers?.['content-type'] || '')
+  if (ct && !ct.includes('application/json') && !ct.includes('text/csv')) {
+    const url = response.config?.url || '(unknown)'
+    throw new Error(
+      `Non-JSON response from ${url}. The API host may be misconfigured — ` +
+        `set VITE_API_BASE_URL or add a /api/* rewrite in vercel.json.`,
+    )
+  }
+  return response
+})
+
 // Bootstrap CSRF on app start
 export async function bootstrapCsrf() {
   await api.get('/auth/csrf')
