@@ -12,6 +12,22 @@ Legend
 
 ---
 
+## Roadmap delivery (`docs/audit/nestermind-gap-plan.md`)
+
+Branch `feature/calm-spark` owns **Phases A–D** (Phase E and G skipped; **Phase F is a separate branch / different owner**).
+
+| Item | Status | Notes |
+|---|---|---|
+| A1 — AI exposé/brochure PDF | ✅ | WeasyPrint; `POST /api/documents/generate-expose` → real `Document(kind=expose)`; Generate buttons live on Documents + PropertyDetail. Honest fallback to listing copy when no AI credential. |
+| A2 — Activity auto-logging | ✅ | `apps/contacts/activity.py:log()`; auto-logs viewing create + new `PATCH /viewings/{id}`, lead stage change, message reply. |
+| C0 — Public unauthenticated router | ✅ | `apps/public/api.py` mounted at `/api/public/` **without** `django_auth`; rate-limit util + `resolve_agency`; seams for A4/A5/C1/C2. `GET /api/public/ping` live. |
+| D2 — Open Integration API | ✅ | `/api/v1/*` API-key auth (rejects unauth/session keys, verified 401); webhooks (HMAC, sync+retry); HubSpot/Salesforce/Dynamics/Zapier honest stubs; Settings → Developer tab. ⚠️ new provider rows added to applied seed migration `0002` — present on fresh/test/CI DBs; existing shared dev DB needs a `seed_data --reset` (deferred to avoid clobbering sibling worktrees). |
+| A3, A4, A5, B1, B2 | 🚧 | Wave 2 — in progress. |
+| B3, B4, C1, C2 | ⚪️ | Wave 3 — queued. |
+| D1 | ⚪️ | Wave 4 — queued (server-rendered, needs C1). |
+
+---
+
 ## Auth surfaces
 
 | Page | Status | Notes |

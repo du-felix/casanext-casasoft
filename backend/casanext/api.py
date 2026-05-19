@@ -14,6 +14,8 @@ from apps.documents.api import router as documents_router
 from apps.integrations.api import router as integrations_router
 from apps.leads.api import router as leads_router
 from apps.reports.api import router as reports_router
+from apps.public.api import router as public_router
+from apps.openapi.api import router as developer_router
 from apps.properties.api import router as properties_router
 from apps.tasks.api import router as tasks_router
 from apps.viewings.api import router as viewings_router
@@ -41,3 +43,7 @@ api.add_router("/exports", exports_router, auth=django_auth)
 api.add_router("/integrations", integrations_router, auth=django_auth)
 api.add_router("/ai", ai_router, auth=django_auth)
 api.add_router("/reports", reports_router, auth=django_auth)
+api.add_router("/developer", developer_router, auth=django_auth)
+
+# Public, unauthenticated surface (read-only, agency-scoped by slug, rate-limited)
+api.add_router("/public", public_router)

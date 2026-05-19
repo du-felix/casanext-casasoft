@@ -80,6 +80,12 @@ PROVIDERS = [
     {"slug": "beyonity", "name": "Beyonity", "kind": "tour", "description": "360° property tours.", "requires_api_key": True, "config_schema": api_key_schema()},
     {"slug": "skribble", "name": "Skribble", "kind": "esign", "description": "Swiss e-signature platform.", "requires_api_key": True, "config_schema": api_key_schema()},
     {"slug": "bexio", "name": "Bexio", "kind": "accounting", "description": "Swiss SME accounting.", "requires_oauth": True, "config_schema": [{"key": "client_id", "label": "OAuth client ID", "type": "text", "required": True}, {"key": "client_secret", "label": "OAuth client secret", "type": "password", "required": True}]},
+    # CRM connectors (Open Integration API — D2). Honest stubs: credential UI +
+    # ConnectorMapping + sync scheduler are real; adapter body needs OAuth/app review.
+    {"slug": "hubspot", "name": "HubSpot", "kind": "other", "description": "Outbound CRM sync — contacts & deals.", "requires_oauth": True, "config_schema": [{"key": "access_token", "label": "Private-app token", "type": "password", "required": True}]},
+    {"slug": "salesforce", "name": "Salesforce", "kind": "other", "description": "Outbound CRM sync — Contact/Lead/Opportunity.", "requires_oauth": True, "config_schema": [{"key": "client_id", "label": "Connected App client ID", "type": "text", "required": True}, {"key": "client_secret", "label": "Client secret", "type": "password", "required": True}, {"key": "instance_url", "label": "Instance URL", "type": "text", "required": True}]},
+    {"slug": "dynamics", "name": "Microsoft Dynamics 365", "kind": "other", "description": "Outbound CRM sync — Dataverse contact/lead.", "requires_oauth": True, "config_schema": [{"key": "client_id", "label": "Azure AD client ID", "type": "text", "required": True}, {"key": "client_secret", "label": "Client secret", "type": "password", "required": True}, {"key": "resource_url", "label": "Dataverse URL", "type": "text", "required": True}]},
+    {"slug": "zapier", "name": "Zapier", "kind": "other", "description": "Inbound via OpenAPI key + webhooks (real); outbound push stub.", "requires_api_key": True, "config_schema": [{"key": "catch_hook_url", "label": "Catch-hook URL", "type": "text", "required": False}]},
 ]
 
 

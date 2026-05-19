@@ -7,6 +7,8 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 from ninja.pagination import LimitOffsetPagination, paginate
 
+from apps.openapi.events import emit as emit_webhook
+
 from .models import Lead
 
 router = Router(tags=["leads"])
@@ -114,7 +116,9 @@ def create_lead(request: HttpRequest, payload: LeadIn):
         assigned_to=request.user,
         **payload.dict(),
     )
-    return _lead_dict(lead)
+    out = _lead_dict(lead)
+    emit_webhook(lead.agency_id, "lead.created", out)
+    return out
 
 
 @router.patch("/{lead_id}/stage", response=LeadOut)
@@ -140,7 +144,14 @@ def update_stage(request: HttpRequest, lead_id: int, payload: StageUpdate):
             related_property=lead.property_id,
             user=request.user,
         )
-    return _lead_dict(lead)
+    out = _lead_dict(lead)
+    emit_webhook(
+        lead.agency_id,
+        "lead.stage_changed",
+        {"from": old_stage, "to": lead.stage, "lead": out},
+    )
+    emit_webhook(lead.agency_id, "lead.updated", out)
+    return out
 
 
 def _lead_dict(lead: Lead) -> dict:
