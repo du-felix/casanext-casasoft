@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 from ninja.pagination import LimitOffsetPagination, paginate
 
-from .models import PortalPublication, Property, PropertyMedia
+from .models import PortalPublication, Property, PropertyMedia, PropertyNote
 
 router = Router(tags=["properties"])
 
@@ -115,6 +115,11 @@ class PropertyDetailOut(Schema):
     published_at: str | None
     created_at: str
     updated_at: str
+    project_id: int | None
+    poi_json: dict
+    youtube_url: str
+    tour_3d_url: str
+    matterport_url: str
     media: list[MediaOut]
     publications: list[PublicationOut]
 
@@ -136,6 +141,25 @@ class PropertyIn(Schema):
     bathrooms: int | None = None
     living_surface: int | None = None
     description: str = ""
+    project_id: int | None = None
+    youtube_url: str = ""
+    tour_3d_url: str = ""
+    matterport_url: str = ""
+
+
+class NoteIn(Schema):
+    body: str
+    color: str = "yellow"
+
+
+class NoteOut(Schema):
+    id: int
+    body: str
+    color: str
+    author_id: int | None
+    author_name: str | None
+    created_at: str
+    updated_at: str
 
 
 @router.get("/", response=list[PropertyListOut])
@@ -191,9 +215,19 @@ def create_property(request: HttpRequest, payload: PropertyIn):
 @router.patch("/{property_id}", response=PropertyDetailOut)
 def update_property(request: HttpRequest, property_id: int, payload: PropertyIn):
     p = get_object_or_404(Property, pk=property_id)
-    for k, v in payload.dict(exclude_unset=True).items():
+    data = payload.dict(exclude_unset=True)
+    # project_id is set as FK directly
+    for k, v in data.items():
         setattr(p, k, v)
     p.save()
+    # Refresh POI if coordinates are present and poi_json is empty
+    if p.latitude is not None and p.longitude is not None and not p.poi_json:
+        try:
+            from .poi import fetch_poi
+            p.poi_json = fetch_poi(p.latitude, p.longitude)
+            p.save(update_fields=["poi_json"])
+        except Exception:
+            pass
     return _property_detail_dict(p)
 
 
@@ -340,6 +374,11 @@ def _property_detail_dict(p: Property) -> dict:
         "published_at": p.published_at.isoformat() if p.published_at else None,
         "created_at": p.created_at.isoformat(),
         "updated_at": p.updated_at.isoformat(),
+        "project_id": p.project_id,
+        "poi_json": p.poi_json or {},
+        "youtube_url": p.youtube_url or "",
+        "tour_3d_url": p.tour_3d_url or "",
+        "matterport_url": p.matterport_url or "",
         "media": [
             {
                 "id": m.id,
@@ -363,3 +402,66 @@ def _property_detail_dict(p: Property) -> dict:
             for pub in p.publications.all()
         ],
     }
+
+
+# ── PropertyNote CRUD ──────────────────────────────────────────────────────────
+
+def _note_dict(n: PropertyNote) -> dict:
+    return {
+        "id": n.id,
+        "body": n.body,
+        "color": n.color,
+        "author_id": n.author_id,
+        "author_name": str(n.author) if n.author else None,
+        "created_at": n.created_at.isoformat(),
+        "updated_at": n.updated_at.isoformat(),
+    }
+
+
+@router.get("/{property_id}/notes", response=list[NoteOut])
+def list_notes(request: HttpRequest, property_id: int):
+    get_object_or_404(Property, pk=property_id)
+    return [_note_dict(n) for n in PropertyNote.objects.filter(property_id=property_id)]
+
+
+@router.post("/{property_id}/notes", response=NoteOut)
+def create_note(request: HttpRequest, property_id: int, payload: NoteIn):
+    prop = get_object_or_404(Property, pk=property_id)
+    note = PropertyNote.objects.create(
+        property=prop,
+        author=request.user,
+        body=payload.body,
+        color=payload.color,
+    )
+    return _note_dict(note)
+
+
+@router.patch("/{property_id}/notes/{note_id}", response=NoteOut)
+def update_note(request: HttpRequest, property_id: int, note_id: int, payload: NoteIn):
+    note = get_object_or_404(PropertyNote, pk=note_id, property_id=property_id)
+    for k, v in payload.dict(exclude_unset=True).items():
+        setattr(note, k, v)
+    note.save()
+    return _note_dict(note)
+
+
+@router.delete("/{property_id}/notes/{note_id}")
+def delete_note(request: HttpRequest, property_id: int, note_id: int):
+    note = get_object_or_404(PropertyNote, pk=note_id, property_id=property_id)
+    note.delete()
+    return {"detail": "deleted"}
+
+
+# ── POI refresh endpoint ───────────────────────────────────────────────────────
+
+@router.post("/{property_id}/refresh-poi")
+def refresh_poi(request: HttpRequest, property_id: int):
+    """Trigger a Swisstopo POI fetch for this property (async-friendly)."""
+    p = get_object_or_404(Property, pk=property_id)
+    if p.latitude is None or p.longitude is None:
+        return {"detail": "No coordinates — skipped.", "poi_json": {}}
+    from .poi import fetch_poi
+    poi = fetch_poi(p.latitude, p.longitude)
+    p.poi_json = poi
+    p.save(update_fields=["poi_json"])
+    return {"detail": "POI refreshed.", "poi_json": poi}

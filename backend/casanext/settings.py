@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.public",
     "apps.openapi",
     "apps.mandates",
+    "apps.projects",
 ]
 
 MIDDLEWARE = [

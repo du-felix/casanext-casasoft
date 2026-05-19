@@ -14,6 +14,7 @@ from apps.communications.models import Campaign, EmailMessage, Message, MessageT
 from apps.contacts.models import Contact, ContactActivity, SearchProfile
 from apps.documents.models import Document
 from apps.leads.models import Lead
+from apps.projects.models import Project
 from apps.properties.models import PortalPublication, Property, PropertyMedia
 from apps.tasks.models import Task
 from apps.viewings.models import Viewing
@@ -123,6 +124,7 @@ class Command(BaseCommand):
         if opts["reset"]:
             self.stdout.write("Wiping existing data…")
             Property.objects.all().delete()
+            Project.objects.all().delete()
             Contact.objects.all().delete()
             Lead.objects.all().delete()
             Viewing.objects.all().delete()
@@ -512,6 +514,87 @@ class Command(BaseCommand):
                     )
 
         self.stdout.write(self.style.SUCCESS(f"✓ {len(properties)} properties with media + publications"))
+
+        # ----- Projects (new-construction) -----
+        # Find a developer contact for the projects
+        developer_contacts = [c for c in contacts if c.kind == Contact.Kind.SELLER]
+        developer = developer_contacts[0] if developer_contacts else None
+
+        project_zurich, _ = Project.objects.get_or_create(
+            slug="seeblick-residences",
+            defaults={
+                "agency": agency,
+                "name": "Seeblick Residences",
+                "description": (
+                    "Exklusives Neubauprojekt mit 24 modernen Eigentumswohnungen "
+                    "in direkter Seenähe. Hochwertige Ausstattung, Tiefgarage, "
+                    "grosszügige Balkone mit Seeblick. Fertigstellung Q2 2027."
+                ),
+                "address": "Seestrasse 120",
+                "city": "Zürich",
+                "zip_code": "8002",
+                "country": "CH",
+                "status": "under_construction",
+                "developer_contact": developer,
+                "completion_date": timezone.now().date().replace(year=2027, month=6, day=30),
+                "total_units": 24,
+                "branding_json": {
+                    "hero_url": "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=1600",
+                    "brand_color": "#1E40AF",
+                },
+            },
+        )
+
+        project_geneva, _ = Project.objects.get_or_create(
+            slug="les-terrasses-du-lac",
+            defaults={
+                "agency": agency,
+                "name": "Les Terrasses du Lac",
+                "description": (
+                    "Projet de construction neuve de 18 appartements en terrasse "
+                    "avec vue panoramique sur le lac Léman. Normes Minergie, "
+                    "finitions premium. Livraison prévue T4 2026."
+                ),
+                "address": "Quai du Mont-Blanc 45",
+                "city": "Genève",
+                "zip_code": "1201",
+                "country": "CH",
+                "status": "under_construction",
+                "developer_contact": developer_contacts[1] if len(developer_contacts) > 1 else developer,
+                "completion_date": timezone.now().date().replace(year=2026, month=12, day=15),
+                "total_units": 18,
+                "branding_json": {
+                    "hero_url": "https://images.unsplash.com/photo-1572120360610-d971b9d7767c?w=1600",
+                    "brand_color": "#065F46",
+                },
+            },
+        )
+
+        # Link some existing apartment properties as units to the projects
+        zh_units = [
+            p for p in properties
+            if p.city == "Zürich" and p.property_type == "apartment" and p.offer_type == "sale"
+        ][:8]
+        for unit in zh_units:
+            unit.project = project_zurich
+            unit.save(update_fields=["project"])
+        project_zurich.total_units = max(project_zurich.total_units, len(zh_units))
+        project_zurich.save(update_fields=["total_units"])
+
+        ge_units = [
+            p for p in properties
+            if p.city == "Genève" and p.property_type == "apartment" and p.offer_type == "sale"
+        ][:6]
+        for unit in ge_units:
+            unit.project = project_geneva
+            unit.save(update_fields=["project"])
+        project_geneva.total_units = max(project_geneva.total_units, len(ge_units))
+        project_geneva.save(update_fields=["total_units"])
+
+        self.stdout.write(self.style.SUCCESS(
+            f"✓ 2 projects (Seeblick Residences: {len(zh_units)} units, "
+            f"Les Terrasses du Lac: {len(ge_units)} units)"
+        ))
 
         # ----- Leads / Pipeline -----
         stages = ["new", "qualified", "viewing", "offer", "negotiation", "won", "lost"]

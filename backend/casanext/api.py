@@ -4,6 +4,7 @@ from ninja import NinjaAPI
 from ninja.security import django_auth
 
 from apps.accounts.api import router as auth_router
+from apps.projects.api import router as projects_router
 from apps.agencies.api import router as agencies_router
 from apps.agencies.dashboard import router as dashboard_router
 from apps.agencies.exports import router as exports_router
@@ -49,6 +50,7 @@ api.add_router("/integrations", integrations_router, auth=django_auth)
 api.add_router("/ai", ai_router, auth=django_auth)
 api.add_router("/reports", reports_router, auth=django_auth)
 api.add_router("/mandates", mandates_router, auth=django_auth)
+api.add_router("/projects", projects_router, auth=django_auth)
 # Developer settings (API key + webhook management) — session auth,
 # used by Settings → Developer tab in the SPA.
 api.add_router("/developer", developer_router, auth=django_auth)

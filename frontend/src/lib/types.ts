@@ -140,6 +140,11 @@ export interface PropertyDetail extends Omit<PropertyListItem, 'primary_image'> 
   is_published: boolean
   published_at: string | null
   created_at: string
+  project_id: number | null
+  poi_json: Record<string, { name: string; distance_m: number }>
+  youtube_url: string
+  tour_3d_url: string
+  matterport_url: string
   media: PropertyMedia[]
   publications: PortalPublication[]
 }
