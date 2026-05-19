@@ -37,6 +37,12 @@ INSTALLED_APPS = [
     "apps.integrations",
     "apps.ai",
     "apps.reports",
+    "apps.public",
+    # Phase F — AI differentiation / moat
+    "apps.intelligence",
+    "apps.agent",
+    "apps.acquisition",
+    "apps.compliance",
 ]
 
 MIDDLEWARE = [
