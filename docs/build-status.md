@@ -59,7 +59,7 @@ Legend
 | AI · Matching tab | ✅ | **Deterministic scoring against DB search-profiles** + optional LLM rationale rerank. Persists to `MatchSuggestion`. |
 | AI · Voice notes | 🔌 | Skeleton route returns 501 ("Whisper not configured") |
 | AI · Email scan | 🔌 | Skeleton route returns 501 (needs IMAP integration first) |
-| `/inbox` Unified Inbox | ✅ | **Real** — reads `EmailMessage` rows (seeded), folder/intent/search filters, star, archive, **AI smart-reply**, save reply. SMTP send is gated until email integration is connected. |
+| `/inbox` Unified Inbox | ✅ | **Real** — reads `EmailMessage` rows, folder/intent/search filters, star, archive, **delete (→ trash)**, **reply-later (→ unread)**, **AI smart-reply**, save reply. Seed now ships **25 hand-written multilingual (DE/FR/IT/EN) buyer inquiries** matched to contact language + intent — no more lorem-ipsum. SMTP send is gated until email integration is connected. |
 | `/smart-listing` Smart Listing Pages | 🟡 | Persona switcher demo — UI showcase, unchanged |
 | `/mandates` Mandates | 🟡 | Active list, expiring cards, quarterly reports. Renewal / dispatch actions are demo-only toasts (will use the new template + email-integration plumbing once wired). |
 
@@ -96,7 +96,7 @@ Every gated surface in the UI uses `<IntegrationGate provider="<slug>">` — a s
 - ✅ `apps/reports` — five analytics endpoints
 - ✅ `<IntegrationGate>` component — single source of truth for "Not configured" UX
 - ✅ AI usage log + per-agency stats
-- ✅ Honest seeded Unified Inbox (25 threads, intent-labeled)
+- ✅ Honest seeded Unified Inbox (25 threads, intent-labeled, multilingual realistic bodies; delete + reply-later wired)
 - ✅ Real Document upload (`MEDIA_ROOT/documents/YYYY/MM/`)
 - ✅ Real Property edit route
 - ⚪ WeasyPrint document generation (PDF exposé builder) — left for a follow-up
