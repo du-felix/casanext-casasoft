@@ -16,6 +16,12 @@ import {
   Tag,
   Save,
   Plus,
+  Code2,
+  Copy,
+  Webhook as WebhookIcon,
+  KeyRound,
+  Trash2,
+  ExternalLink,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -32,7 +38,20 @@ import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
 import { useUpdateProfile, useUpdateAgency } from '@/lib/mutations'
 import { useIntegrations } from '@/lib/integrations'
-import { api } from '@/lib/api'
+import {
+  useCapabilities,
+  useApiKeys,
+  useWebhooks,
+  useConnectors,
+  useCreateApiKey,
+  useRevokeApiKey,
+  useDeleteApiKey,
+  useCreateWebhook,
+  useDeleteWebhook,
+  useTestWebhook,
+  useSyncConnector,
+} from '@/lib/developer'
+import { api, API_BASE } from '@/lib/api'
 import type { Agency, User as UserT } from '@/lib/types'
 
 const TABS = [
@@ -44,6 +63,7 @@ const TABS = [
   { id: 'templates', label: 'Templates', icon: Tag },
   { id: 'languages', label: 'Languages', icon: Globe },
   { id: 'integrations', label: 'Integrations', icon: Plug },
+  { id: 'developer', label: 'Developer', icon: Code2 },
   { id: 'ai', label: 'AI', icon: Sparkles },
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security', icon: Shield },
@@ -88,6 +108,7 @@ export function Settings() {
           {tab === 'templates' && <TemplatesTab />}
           {tab === 'languages' && <LanguagesTab />}
           {tab === 'integrations' && <IntegrationsTab />}
+          {tab === 'developer' && <DeveloperTab />}
           {tab === 'ai' && <AITab />}
           {tab === 'billing' && <BillingTab />}
           {tab === 'security' && <SecurityTab />}
@@ -715,6 +736,361 @@ function IntegrationsTab() {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+function copyToClipboard(text: string, label = 'Copied') {
+  navigator.clipboard?.writeText(text).then(
+    () => toast.success(label),
+    () => toast.error('Could not copy — select and copy manually'),
+  )
+}
+
+function DeveloperTab() {
+  const capsQ = useCapabilities()
+  const keysQ = useApiKeys()
+  const hooksQ = useWebhooks()
+  const connectorsQ = useConnectors()
+
+  const createKey = useCreateApiKey()
+  const revokeKey = useRevokeApiKey()
+  const deleteKey = useDeleteApiKey()
+  const createHook = useCreateWebhook()
+  const deleteHook = useDeleteWebhook()
+  const testHook = useTestWebhook()
+  const syncConnector = useSyncConnector()
+
+  const caps = capsQ.data
+  const docsUrl = `${API_BASE}/v1/docs`
+  const schemaUrl = `${API_BASE}/v1/openapi.json`
+
+  // new-key form
+  const [keyName, setKeyName] = useState('')
+  const [keyScopes, setKeyScopes] = useState<string[]>([])
+  const [newKey, setNewKey] = useState<string | null>(null)
+
+  // new-webhook form
+  const [hookUrl, setHookUrl] = useState('')
+  const [hookEvents, setHookEvents] = useState<string[]>([])
+  const [newSecret, setNewSecret] = useState<string | null>(null)
+
+  function toggle(list: string[], set: (v: string[]) => void, v: string) {
+    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Open API */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Code2 className="h-5 w-5 text-[var(--clay)]" /> Open API
+          </CardTitle>
+          <CardDescription>
+            A versioned, key-authenticated REST API ({API_BASE}/v1) for HubSpot, Salesforce,
+            Dynamics, Zapier &amp; custom integrations. The OpenAPI schema is the integration surface.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <a href={docsUrl} target="_blank" rel="noreferrer">
+              <ExternalLink className="mr-2 h-4 w-4" /> Interactive docs
+            </a>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <a href={schemaUrl} target="_blank" rel="noreferrer">
+              <ExternalLink className="mr-2 h-4 w-4" /> OpenAPI schema (JSON)
+            </a>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => copyToClipboard(schemaUrl, 'Schema URL copied')}>
+            <Copy className="mr-2 h-4 w-4" /> Copy schema URL
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* API keys */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <KeyRound className="h-5 w-5 text-[var(--clay)]" /> API keys
+          </CardTitle>
+          <CardDescription>
+            Bearer tokens for the Open API. The plaintext is shown once — store it securely.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {newKey && (
+            <div className="rounded-md border border-[var(--clay)] bg-[var(--clay-soft)] p-3">
+              <div className="text-sm font-medium">New key — copy it now, it won't be shown again</div>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="flex-1 break-all rounded bg-background px-2 py-1 font-mono text-xs">
+                  {newKey}
+                </code>
+                <Button size="sm" variant="outline" onClick={() => copyToClipboard(newKey, 'Key copied')}>
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+              <Button size="sm" variant="ghost" className="mt-2" onClick={() => setNewKey(null)}>
+                I've stored it
+              </Button>
+            </div>
+          )}
+
+          <div className="space-y-2 rounded-md border p-3">
+            <Label>Create a key</Label>
+            <Input
+              placeholder="Label, e.g. Zapier production"
+              value={keyName}
+              onChange={(e) => setKeyName(e.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              {(caps?.scopes ?? []).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => toggle(keyScopes, setKeyScopes, s)}
+                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                    keyScopes.includes(s)
+                      ? 'border-[var(--clay)] bg-[var(--clay-soft)] text-[var(--clay)]'
+                      : 'text-muted-foreground hover:border-[var(--clay)]'
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+            <Button
+              size="sm"
+              disabled={!keyName || keyScopes.length === 0 || createKey.isPending}
+              className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+              onClick={() =>
+                createKey.mutate(
+                  { name: keyName, scopes: keyScopes },
+                  {
+                    onSuccess: (d) => {
+                      setNewKey(d.plaintext)
+                      setKeyName('')
+                      setKeyScopes([])
+                    },
+                  },
+                )
+              }
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              {createKey.isPending ? 'Creating…' : 'Generate key'}
+            </Button>
+          </div>
+
+          <div className="divide-y rounded-md border">
+            {keysQ.isLoading && <p className="p-3 text-sm text-muted-foreground">Loading…</p>}
+            {!keysQ.isLoading && (keysQ.data?.length ?? 0) === 0 && (
+              <p className="p-3 text-sm text-muted-foreground">No API keys yet.</p>
+            )}
+            {(keysQ.data ?? []).map((k) => (
+              <div key={k.id} className="flex items-center gap-3 p-3">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    {k.name}
+                    <code className="font-mono text-xs text-muted-foreground">csk_…{k.key_suffix}</code>
+                    {k.revoked && <Badge variant="secondary">revoked</Badge>}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {k.scopes.map((s) => (
+                      <Badge key={s} variant="outline" className="text-[10px]">{s}</Badge>
+                    ))}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {k.last_used ? `Last used ${new Date(k.last_used).toLocaleString()}` : 'Never used'}
+                  </div>
+                </div>
+                {!k.revoked && (
+                  <Button size="sm" variant="ghost" onClick={() => revokeKey.mutate(k.id)}>
+                    Revoke
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-red-600"
+                  onClick={() => {
+                    if (confirm(`Delete key "${k.name}"? Apps using it will break.`)) deleteKey.mutate(k.id)
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Webhooks */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <WebhookIcon className="h-5 w-5 text-[var(--clay)]" /> Webhooks
+          </CardTitle>
+          <CardDescription>
+            HMAC-SHA256-signed POSTs on contact / lead / viewing changes. Verify with the
+            X-Casanext-Signature header.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {newSecret && (
+            <div className="rounded-md border border-[var(--clay)] bg-[var(--clay-soft)] p-3">
+              <div className="text-sm font-medium">Signing secret — shown once</div>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="flex-1 break-all rounded bg-background px-2 py-1 font-mono text-xs">
+                  {newSecret}
+                </code>
+                <Button size="sm" variant="outline" onClick={() => copyToClipboard(newSecret, 'Secret copied')}>
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+              <Button size="sm" variant="ghost" className="mt-2" onClick={() => setNewSecret(null)}>
+                I've stored it
+              </Button>
+            </div>
+          )}
+
+          <div className="space-y-2 rounded-md border p-3">
+            <Label>Add a webhook</Label>
+            <Input
+              placeholder="https://hooks.example.com/casanext"
+              value={hookUrl}
+              onChange={(e) => setHookUrl(e.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              {(caps?.events ?? []).map((ev) => (
+                <button
+                  key={ev}
+                  type="button"
+                  onClick={() => toggle(hookEvents, setHookEvents, ev)}
+                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                    hookEvents.includes(ev)
+                      ? 'border-[var(--clay)] bg-[var(--clay-soft)] text-[var(--clay)]'
+                      : 'text-muted-foreground hover:border-[var(--clay)]'
+                  }`}
+                >
+                  {ev}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              No events selected = subscribe to all.
+            </p>
+            <Button
+              size="sm"
+              disabled={!hookUrl || createHook.isPending}
+              className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+              onClick={() =>
+                createHook.mutate(
+                  { url: hookUrl, events: hookEvents, active: true },
+                  {
+                    onSuccess: (d) => {
+                      setNewSecret(d.secret)
+                      setHookUrl('')
+                      setHookEvents([])
+                    },
+                  },
+                )
+              }
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              {createHook.isPending ? 'Adding…' : 'Add webhook'}
+            </Button>
+          </div>
+
+          <div className="divide-y rounded-md border">
+            {hooksQ.isLoading && <p className="p-3 text-sm text-muted-foreground">Loading…</p>}
+            {!hooksQ.isLoading && (hooksQ.data?.length ?? 0) === 0 && (
+              <p className="p-3 text-sm text-muted-foreground">No webhooks configured.</p>
+            )}
+            {(hooksQ.data ?? []).map((h) => (
+              <div key={h.id} className="flex items-center gap-3 p-3">
+                <div className="flex-1">
+                  <div className="break-all text-sm font-medium">{h.url}</div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {h.events.map((e) => (
+                      <Badge key={e} variant="outline" className="text-[10px]">{e}</Badge>
+                    ))}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {h.last_delivery_at
+                      ? `Last: ${h.last_status} · ${new Date(h.last_delivery_at).toLocaleString()}`
+                      : 'No deliveries yet'}
+                    {h.failure_count > 0 && (
+                      <span className="ml-2 text-red-600">{h.failure_count} failures</span>
+                    )}
+                  </div>
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => testHook.mutate(h.id)}>
+                  Test
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-red-600"
+                  onClick={() => {
+                    if (confirm('Delete this webhook?')) deleteHook.mutate(h.id)
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Connectors */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Plug className="h-5 w-5 text-[var(--clay)]" /> CRM connectors
+          </CardTitle>
+          <CardDescription>
+            Outbound sync to external CRMs. Credentials live on the Integrations page.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {connectorsQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {(connectorsQ.data ?? []).map((c) => (
+            <div key={c.slug} className="flex items-center gap-3 rounded-md border p-3">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {c.name}
+                  <Badge
+                    className={
+                      c.credential_status === 'configured'
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'
+                        : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                    }
+                  >
+                    {c.credential_status === 'configured' ? 'Connected' : 'Not configured'}
+                  </Badge>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {c.mappings.length} field mapping{c.mappings.length === 1 ? '' : 's'} · honest stub
+                  until partner OAuth is wired
+                </div>
+              </div>
+              <Button asChild variant="ghost" size="sm">
+                <a href={`/integrations?slug=${c.slug}`}>Credentials</a>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={c.credential_status !== 'configured' || syncConnector.isPending}
+                onClick={() => syncConnector.mutate(c.slug)}
+              >
+                Sync
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
   )
 }
 

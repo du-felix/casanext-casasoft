@@ -7,6 +7,8 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 from ninja.pagination import LimitOffsetPagination, paginate
 
+from apps.openapi.events import emit as emit_webhook
+
 from .models import Contact, ContactActivity, SearchProfile
 
 router = Router(tags=["contacts"])
@@ -164,7 +166,9 @@ def create_contact(request: HttpRequest, payload: ContactIn):
         owner=request.user,
         **payload.dict(),
     )
-    return _contact_detail_dict(c)
+    out = _contact_detail_dict(c)
+    emit_webhook(c.agency_id, "contact.created", out)
+    return out
 
 
 @router.patch("/{contact_id}", response=ContactDetailOut)
@@ -173,7 +177,9 @@ def update_contact(request: HttpRequest, contact_id: int, payload: ContactIn):
     for k, v in payload.dict(exclude_unset=True).items():
         setattr(c, k, v)
     c.save()
-    return _contact_detail_dict(c)
+    out = _contact_detail_dict(c)
+    emit_webhook(c.agency_id, "contact.updated", out)
+    return out
 
 
 @router.delete("/{contact_id}")

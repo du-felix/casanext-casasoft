@@ -5,6 +5,8 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 from ninja.pagination import LimitOffsetPagination, paginate
 
+from apps.openapi.events import emit as emit_webhook
+
 from .models import Viewing
 
 router = Router(tags=["viewings"])
@@ -98,7 +100,9 @@ def create_viewing(request: HttpRequest, payload: ViewingIn):
         agent=request.user,
         **payload.dict(),
     )
-    return _viewing_dict(v)
+    out = _viewing_dict(v)
+    emit_webhook(v.agency_id, "viewing.created", out)
+    return out
 
 
 def _viewing_dict(v: Viewing) -> dict:
