@@ -21,6 +21,7 @@ from apps.properties.api import router as properties_router
 from apps.tasks.api import router as tasks_router
 from apps.viewings.api import router as viewings_router
 from apps.openapi.management_api import router as developer_router
+from apps.integrations.feeds import feed_router
 
 api = NinjaAPI(
     title="Casanext API",
@@ -34,6 +35,11 @@ api.add_router("/auth", auth_router)
 # Public surface — intentionally UNAUTHENTICATED, read-only, agency-scoped by
 # slug, per-IP rate-limited (apps.public). Do not add django_auth here.
 api.add_router("/public", public_router)
+
+# SwissRETS pull feeds — UNAUTHENTICATED, agency-scoped by slug, rate-limited.
+# Any portal or screen-system that uses pull-feed ingest can poll these URLs.
+# Do not add django_auth here.
+api.add_router("/feed", feed_router)
 
 # All other routers require session auth
 api.add_router("/agencies", agencies_router, auth=django_auth)

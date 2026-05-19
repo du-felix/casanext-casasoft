@@ -125,6 +125,14 @@ class Property(models.Model):
     is_published = models.BooleanField(default=False)
     published_at = models.DateTimeField(null=True, blank=True)
 
+    # External source (REM / ERP import deduplication key)
+    external_id = models.CharField(
+        max_length=120,
+        blank=True,
+        db_index=True,
+        help_text="Identifier from an external REM/ERP system; used for deduplication on import.",
+    )
+
     # POI — populated by apps/properties/poi.py on save
     poi_json = models.JSONField(default=dict, blank=True)
 

@@ -30,6 +30,7 @@ import { Mandates } from '@/routes/Mandates'
 import { Integrations } from '@/routes/Integrations'
 import { Projects } from '@/routes/Projects'
 import { ProjectDetail } from '@/routes/ProjectDetail'
+import { Gateway } from '@/routes/Gateway'
 import { NotFound } from '@/routes/NotFound'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -227,6 +228,12 @@ const projectDetailRoute = createRoute({
   component: ProjectDetail,
 })
 
+const gatewayRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/gateway',
+  component: Gateway,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -255,6 +262,7 @@ export const routeTree = rootRoute.addChildren([
     tasksRoute,
     mandatesRoute,
     integrationsRoute,
+    gatewayRoute,
     publicationRoute,
     reportsRoute,
     settingsRoute,

@@ -21,6 +21,7 @@ class IntegrationProvider(models.Model):
         ("tour", "Virtual tour"),
         ("social", "Social media"),
         ("connector", "CRM connector"),
+        ("gateway", "Data gateway"),
         ("other", "Other"),
     ]
 
@@ -77,3 +78,52 @@ class IntegrationCredential(models.Model):
 
     def __str__(self) -> str:
         return f"{self.agency.name} → {self.provider.name} ({self.status})"
+
+
+class GatewayChannel(models.Model):
+    """Tracks every data-channel connected to an agency via the Gateway.
+
+    Three channel kinds:
+    - ``portal`` — outbound SwissRETS push (ImmoScout24, Homegate, Newhome).
+      Derived from ``PortalPublication`` rows + IntegrationCredential.
+    - ``feed`` — outbound pull feed URL (SwissRETS JSON/XML that a portal or
+      screen-system can pull on a schedule; no credentials required from us).
+    - ``rem`` — inbound REM/ERP import channel. Requires a partner adapter.
+
+    Portal channels are auto-derived by ``/api/integrations/gateway/channels``
+    from existing PortalPublication rows; ``feed`` and ``rem`` rows are created
+    explicitly. This model stores the explicit rows; the list endpoint merges
+    both sources.
+    """
+
+    KIND_CHOICES = [
+        ("portal", "Portal (outbound push)"),
+        ("feed", "Feed (outbound pull URL)"),
+        ("rem", "REM / ERP (inbound import)"),
+    ]
+
+    STATUS_CHOICES = [
+        ("active", "Active"),
+        ("paused", "Paused"),
+        ("error", "Error"),
+        ("pending", "Pending"),
+    ]
+
+    agency = models.ForeignKey(
+        "agencies.Agency",
+        on_delete=models.CASCADE,
+        related_name="gateway_channels",
+    )
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    slug = models.SlugField(max_length=80)
+    label = models.CharField(max_length=120, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("agency", "kind", "slug")]
+        ordering = ["kind", "slug"]
+
+    def __str__(self) -> str:
+        return f"{self.agency.name} / {self.kind}:{self.slug} ({self.status})"

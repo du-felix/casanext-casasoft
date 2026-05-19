@@ -21,6 +21,7 @@ import {
   Home,
   Plug,
   FolderOpen,
+  Share2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSidebarCollapsed } from '@/lib/sidebar-state'
@@ -43,6 +44,7 @@ export const NAV_SECTIONS = [
       { to: '/projects', label: 'Projects', icon: FolderOpen },
       { to: '/smart-listing', label: 'Smart pages', icon: Wand2 },
       { to: '/publication', label: 'Portals', icon: Globe },
+      { to: '/gateway', label: 'Gateway', icon: Share2 },
     ],
   },
   {
