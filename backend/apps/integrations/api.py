@@ -236,6 +236,167 @@ def sync_all_portals(request: HttpRequest):
     return {"refreshed": refreshed, "errored": errored, "skipped": skipped}
 
 
+# ---------- Social publishing (LinkedIn / Instagram / Facebook) -------------
+
+
+class SocialPostIn(Schema):
+    channel: str  # linkedin | instagram | facebook
+    language: str = "en"
+    caption: str | None = None  # caller override; AI-drafted when omitted
+
+
+class SocialPostOut(Schema):
+    ok: bool
+    status: str
+    message: str
+    channel: str
+    caption: str
+    image_url: str | None
+    ai_used: bool
+    ai_model: str
+
+
+SOCIAL_KINDS = {"social"}
+
+
+def _hero_photo_url(prop) -> str | None:
+    """Same selection the public listing uses: explicit primary, else first photo."""
+    photos = [m for m in prop.media.all() if m.kind == "photo"]
+    if not photos:
+        return None
+    primary = next((m for m in photos if m.is_primary), None)
+    return (primary or photos[0]).url
+
+
+def _draft_caption(agency_id: int | None, channel: str, language: str, prop) -> tuple[str, bool, str]:
+    """Returns (caption, ai_used, model). Falls back to listing facts when AI is off."""
+    from apps.ai.prompts import SOCIAL_CAPTION
+    from apps.ai.services import chat, resolve_client
+
+    facts = [f"Title: {prop.title}", f"City: {prop.city}"]
+    if prop.rooms:
+        facts.append(f"Rooms: {prop.rooms}")
+    if prop.living_surface:
+        facts.append(f"Living surface: {prop.living_surface} m²")
+    if prop.price and not prop.price_on_request:
+        facts.append(f"Price: {prop.currency} {prop.price:,.0f}")
+    elif prop.price_on_request:
+        facts.append("Price: on request")
+    if prop.property_type:
+        facts.append(f"Type: {prop.get_property_type_display()}")
+    facts_block = "\n".join(facts)
+
+    resolved = resolve_client(agency_id)
+    if resolved is None:
+        # Honest non-AI fallback — never fabricate, just the title + city + CTA.
+        return (
+            f"{prop.title} — {prop.city}. Contact us for a viewing.",
+            False,
+            "",
+        )
+    try:
+        content, meta = chat(
+            resolved,
+            messages=[
+                {"role": "system", "content": SOCIAL_CAPTION},
+                {
+                    "role": "user",
+                    "content": (
+                        f"Channel: {channel}\nLanguage: {language}\n\n"
+                        f"Property facts:\n{facts_block}\n\nWrite the post."
+                    ),
+                },
+            ],
+            max_tokens=300,
+            temperature=0.6,
+        )
+        return content.strip().strip('"'), True, meta.get("model", "")
+    except Exception:  # noqa: BLE001 — fall back honestly rather than 502
+        return (
+            f"{prop.title} — {prop.city}. Contact us for a viewing.",
+            False,
+            "",
+        )
+
+
+@router.post("/social/{property_id}/post", response=SocialPostOut)
+def post_to_social(request: HttpRequest, property_id: int, payload: SocialPostIn):
+    """AI-draft a caption + pick the hero photo, then hand off to the channel adapter.
+
+    The pipeline (caption, hero-photo, credential gate) is fully real. Until the
+    partner OAuth app is wired the adapter is a stub: this returns an honest
+    "connect account" message instead of pretending the post went out.
+    """
+    from apps.properties.models import Property
+
+    channel = payload.channel.strip().lower()
+    provider = IntegrationProvider.objects.filter(slug=channel, kind__in=SOCIAL_KINDS).first()
+    if provider is None:
+        return {
+            "ok": False, "status": "error",
+            "message": f"Unknown social channel '{channel}'.",
+            "channel": channel, "caption": "", "image_url": None,
+            "ai_used": False, "ai_model": "",
+        }
+
+    prop = get_object_or_404(Property, id=property_id, agency_id=request.user.agency_id)
+
+    caption = (payload.caption or "").strip()
+    ai_used, ai_model = False, ""
+    if not caption:
+        caption, ai_used, ai_model = _draft_caption(
+            request.user.agency_id, channel, payload.language, prop
+        )
+    image_url = _hero_photo_url(prop)
+
+    cred = IntegrationCredential.objects.filter(
+        agency_id=request.user.agency_id, provider=provider, status="configured"
+    ).first()
+    base = {
+        "channel": channel, "caption": caption, "image_url": image_url,
+        "ai_used": ai_used, "ai_model": ai_model,
+    }
+    if not cred:
+        return {
+            **base, "ok": False, "status": "not_configured",
+            "message": f"Connect your {provider.name} account in Integrations to publish. "
+                       f"Caption was drafted and is ready to post.",
+        }
+
+    post = {
+        "caption": caption,
+        "image_url": image_url,
+        "property_url": "",
+        "property_id": prop.id,
+        "channel": channel,
+    }
+    adapter = get_adapter(channel)
+    if adapter is None or not hasattr(adapter, "publish"):
+        return {
+            **base, "ok": False, "status": "error",
+            "message": f"{provider.name} adapter not implemented — partner OAuth required.",
+        }
+    try:
+        result = adapter.publish(cred.config_json, post)
+        cred.last_synced_at = timezone.now()
+        cred.last_error = ""
+        cred.save()
+        return {
+            **base, "ok": True, "status": "published",
+            "message": f"Posted to {provider.name}.",
+            "image_url": result.get("external_url") or image_url,
+        }
+    except NotImplementedError as e:
+        return {
+            **base, "ok": False, "status": "not_configured",
+            "message": str(e),
+        }
+    except Exception as e:  # noqa: BLE001
+        cred.last_error = f"{type(e).__name__}: {e}"
+        cred.save()
+        return {**base, "ok": False, "status": "error", "message": cred.last_error}
+
+
 @router.post("/{slug}/test", response=TestOut)
 def test_integration(request: HttpRequest, slug: str):
     provider = get_object_or_404(IntegrationProvider, slug=slug)

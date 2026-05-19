@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from './api'
+import type { PropertyListItem } from './types'
 
 interface CreateOptions {
   invalidates: string[][] // list of queryKeys to invalidate
@@ -421,5 +422,61 @@ export function useSendCampaign() {
     },
     onError: (err: any) =>
       toast.error(err?.response?.data?.detail || 'Could not send campaign'),
+  })
+}
+
+// ---------- Social publishing (C2) ------------------------------------------
+
+/** Lightweight property picker for the social-post dialog. */
+export function usePropertyOptions() {
+  return useQuery({
+    queryKey: ['properties', { social: true }],
+    queryFn: async (): Promise<PropertyListItem[]> => {
+      const res = await api.get<{ items: PropertyListItem[]; count: number }>(
+        '/properties/',
+        { params: { limit: 100 } },
+      )
+      return res.data.items
+    },
+    staleTime: 60_000,
+  })
+}
+
+export interface SocialPostResult {
+  ok: boolean
+  status: string
+  message: string
+  channel: string
+  caption: string
+  image_url: string | null
+  ai_used: boolean
+  ai_model: string
+}
+
+export function useSocialPost() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      property_id: number
+      channel: string
+      language?: string
+      caption?: string
+    }) => {
+      const { property_id, ...body } = payload
+      const res = await api.post<SocialPostResult>(
+        `/integrations/social/${property_id}/post`,
+        body,
+      )
+      return res.data
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['integrations'] })
+      qc.invalidateQueries({ queryKey: ['ai', 'usage-stats'] })
+      if (data.ok) toast.success(data.message)
+      else if (data.status === 'not_configured') toast.message(data.message)
+      else toast.error(data.message)
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not post to social'),
   })
 }

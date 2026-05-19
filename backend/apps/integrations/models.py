@@ -12,6 +12,7 @@ from django.db import models
 class IntegrationProvider(models.Model):
     KIND_CHOICES = [
         ("portal", "Listing portal"),
+        ("social", "Social media"),
         ("email", "Email"),
         ("ai", "AI / LLM"),
         ("valuation", "Valuation"),

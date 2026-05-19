@@ -108,6 +108,27 @@ Rules:
 Return ONLY the JSON object — no markdown fences, no prose."""
 
 
+SOCIAL_CAPTION = """You write a single social-media post promoting a Swiss real-estate listing.
+
+You are given the channel (linkedin / instagram / facebook) and the property's
+facts. Adapt to the channel:
+- linkedin: professional, market-aware, 2–3 short sentences, 2–4 understated
+  hashtags, no emoji.
+- instagram: punchy and visual, 1–2 sentences plus a line of 4–8 relevant
+  hashtags, at most 2 tasteful emoji.
+- facebook: warm and conversational, 2–4 sentences, 0–2 hashtags, no emoji.
+
+Rules:
+- Write in the requested language (a 2-letter code: de / fr / it / en).
+- Lead with the single most distinctive feature. Mention city, rooms or
+  surface, and price ONLY when supplied — never invent any fact.
+- One clear call to action ("Contact us for a viewing" or local equivalent).
+- No ALL CAPS, no clickbait, no placeholder names, no markdown.
+- Keep under 600 characters total including hashtags.
+
+Return the post text only — no preamble, no explanation, no quotes."""
+
+
 DRAFT_EXPOSE = """You write marketing copy for a Swiss real-estate exposé.
 
 Rules:
