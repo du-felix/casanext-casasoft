@@ -858,6 +858,70 @@ class Command(BaseCommand):
             )
 
         self.stdout.write(self.style.SUCCESS("✓ Templates, messages, campaigns, documents"))
+
+        # ----- G7: four-audience coverage — mandates (owners) + tenancies (PM) -----
+        # Brokers/agencies/developers already have seed data (contacts, leads,
+        # projects). This block adds the owner-mandate and property-management
+        # audiences so all four segments are demoable. Fully idempotent and
+        # guarded so it can never break the rest of the seed.
+        try:
+            from apps.agencies.models import Agency
+            from apps.mandates.models import Mandate
+            from apps.tenancies.models import Tenancy
+
+            seed_agency = Agency.objects.order_by("id").first()
+            sale_props = list(
+                Property.objects.filter(agency=seed_agency, offer_type="sale")[:6]
+            )
+            rent_props = list(
+                Property.objects.filter(agency=seed_agency, offer_type="rent")[:4]
+            )
+            owners = list(
+                Contact.objects.filter(agency=seed_agency, kind__in=["seller", "landlord"])
+            ) or list(Contact.objects.filter(agency=seed_agency)[:6])
+
+            mandate_n = 0
+            for i, prop in enumerate(sale_props):
+                m, created = Mandate.objects.get_or_create(
+                    agency=seed_agency,
+                    property=prop,
+                    defaults={
+                        "owner_contact": owners[i % len(owners)] if owners else None,
+                        "kind": "sale",
+                        "status": "active",
+                        "exclusive": i % 3 != 0,
+                        "commission_rate": [Decimal("3.0"), Decimal("3.5"), Decimal("2.5")][i % 3],
+                        "signed_at": (timezone.now() - timedelta(days=30 + i * 25)).date(),
+                        "expires_at": (timezone.now() + timedelta(days=[18, 95, 6, 140, 60, 220][i % 6])).date(),
+                    },
+                )
+                mandate_n += 1 if created else 0
+
+            tenancy_n = 0
+            tstatuses = ["active", "active", "notice", "vacant"]
+            for i, prop in enumerate(rent_props):
+                status = tstatuses[i % len(tstatuses)]
+                t, created = Tenancy.objects.get_or_create(
+                    agency=seed_agency,
+                    property=prop,
+                    defaults={
+                        "tenant_contact": (owners[i % len(owners)] if owners and status != "vacant" else None),
+                        "start_date": (timezone.now() - timedelta(days=400 + i * 30)).date(),
+                        "end_date": None,
+                        "rent": Decimal(["2400", "1950", "2200", "3100"][i % 4]),
+                        "status": status,
+                    },
+                )
+                tenancy_n += 1 if created else 0
+
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"✓ {mandate_n} mandates + {tenancy_n} tenancies (G7 four-audience seed)"
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 — seed must never hard-fail here
+            self.stdout.write(self.style.WARNING(f"G7 seed skipped: {exc}"))
+
         self.stdout.write(
             self.style.SUCCESS(
                 "\nDone! Sign in with:\n"
