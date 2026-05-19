@@ -2,12 +2,13 @@
 
 from decimal import Decimal
 
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone as tz
 from ninja import Query, Router, Schema
 from ninja.pagination import LimitOffsetPagination, paginate
 
-from .models import Contact, ContactActivity, SearchProfile
+from .models import Contact, ContactActivity, ContactMortgage, SearchProfile
 
 router = Router(tags=["contacts"])
 
@@ -57,6 +58,7 @@ class SearchProfileOut(Schema):
     notes: str
     notify_email: bool
     notify_in_app: bool
+    polygon_geojson: dict | None
 
 
 class ActivityOut(Schema):
@@ -164,11 +166,6 @@ def create_contact(request: HttpRequest, payload: ContactIn):
         owner=request.user,
         **payload.dict(),
     )
-    try:
-        from apps.openapi.events import emit
-        emit(c.agency_id, "contact.created", {"id": c.id, "email": c.email})
-    except Exception:  # noqa: BLE001
-        pass
     return _contact_detail_dict(c)
 
 
@@ -301,6 +298,8 @@ class SearchProfileIn(Schema):
     notes: str = ""
     notify_email: bool = True
     notify_in_app: bool = True
+    # E4: optional polygon (GeoJSON Polygon object or null)
+    polygon_geojson: dict | None = None
 
 
 @router.post("/{contact_id}/search-profiles", response=SearchProfileOut)
@@ -410,6 +409,7 @@ def _search_profile_dict(sp: SearchProfile) -> dict:
         "notes": sp.notes,
         "notify_email": sp.notify_email,
         "notify_in_app": sp.notify_in_app,
+        "polygon_geojson": sp.polygon_geojson,
     }
 
 
@@ -425,106 +425,198 @@ def _activity_dict(a: ContactActivity) -> dict:
     }
 
 
-# ── Tag manager ───────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------
+# E4 — vCard export (RFC 6350)
+# ---------------------------------------------------------------------------
+
+@router.get("/{contact_id}/vcard")
+def download_vcard(request: HttpRequest, contact_id: int):
+    """Return an RFC-6350 .vcf file for the contact."""
+    c = get_object_or_404(Contact, pk=contact_id)
+
+    def _esc(s: str) -> str:
+        """Escape special vCard characters."""
+        return s.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")
+
+    lines: list[str] = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+    ]
+
+    # FN + N
+    fn = c.display_name
+    lines.append(f"FN:{_esc(fn)}")
+    lines.append(f"N:{_esc(c.last_name)};{_esc(c.first_name)};;;")
+
+    if c.company_name:
+        lines.append(f"ORG:{_esc(c.company_name)}")
+
+    if c.email:
+        lines.append(f"EMAIL;TYPE=INTERNET:{c.email}")
+
+    if c.phone:
+        lines.append(f"TEL;TYPE=WORK,VOICE:{c.phone}")
+
+    if c.mobile:
+        lines.append(f"TEL;TYPE=CELL:{c.mobile}")
+
+    if c.street or c.city:
+        lines.append(
+            f"ADR;TYPE=HOME:;;{_esc(c.street)};{_esc(c.city)};;{c.zip_code};{c.country}"
+        )
+
+    if c.birthdate:
+        lines.append(f"BDAY:{c.birthdate.strftime('%Y%m%d')}")
+
+    if c.notes:
+        # vCard NOTE folds at 75 chars per line
+        note_line = f"NOTE:{_esc(c.notes)}"
+        lines.append(note_line)
+
+    lines.append(f"REV:{tz.now().strftime('%Y%m%dT%H%M%SZ')}")
+    lines.append("END:VCARD")
+
+    vcf = "\r\n".join(lines) + "\r\n"
+    safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in fn)
+    response = HttpResponse(vcf, content_type="text/vcard; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{safe_name}.vcf"'
+    return response
 
 
-class TagOut(Schema):
-    tag: str
-    count: int
+# ---------------------------------------------------------------------------
+# E4 — Address-sheet PDF (WeasyPrint)
+# ---------------------------------------------------------------------------
+
+@router.get("/{contact_id}/address-sheet")
+def download_address_sheet(request: HttpRequest, contact_id: int):
+    """Return a one-page WeasyPrint PDF address sheet for the contact."""
+    try:
+        import weasyprint  # noqa: PLC0415 — optional dep; avoids import-time crash
+    except ImportError as exc:
+        from ninja.errors import HttpError
+        raise HttpError(503, "PDF generation unavailable (weasyprint not installed)") from exc
+
+    from django.template.loader import render_to_string
+
+    c = get_object_or_404(Contact, pk=contact_id)
+    agency = getattr(c, "agency", None)
+
+    html_str = render_to_string(
+        "contacts/contact_sheet.html",
+        {
+            "contact": c,
+            "agency": agency,
+            "generated_at": tz.now().strftime("%d.%m.%Y %H:%M"),
+        },
+    )
+
+    pdf_bytes = weasyprint.HTML(string=html_str).write_pdf()
+
+    safe_name = "".join(
+        ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in c.display_name
+    )
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{safe_name}_address-sheet.pdf"'
+    return response
 
 
-@router.get("/tags", response=list[TagOut])
-def list_tags(request: HttpRequest):
-    """Return all distinct tags in use across contacts, with usage counts."""
-    from collections import Counter
+# ---------------------------------------------------------------------------
+# E4 — ContactMortgage CRUD
+# ---------------------------------------------------------------------------
 
-    qs = Contact.objects.all()
-    if not request.user.is_superuser and request.user.agency_id:
-        qs = qs.filter(agency_id=request.user.agency_id)
-
-    counter: Counter = Counter()
-    for c in qs.only("tags"):
-        for t in c.tags or []:
-            if t:
-                counter[t] += 1
-    return [{"tag": tag, "count": cnt} for tag, cnt in sorted(counter.items())]
+class MortgageOut(Schema):
+    id: int
+    lender: str
+    amount: Decimal | None
+    rate: Decimal | None
+    term_end: str | None
+    notes: str
+    created_at: str
+    updated_at: str
 
 
-class TagRenameIn(Schema):
-    old: str
-    new: str
+class MortgageIn(Schema):
+    lender: str = ""
+    amount: float | None = None
+    rate: float | None = None
+    term_end: str | None = None  # ISO date string
+    notes: str = ""
 
 
-@router.post("/tags/rename")
-def rename_tag(request: HttpRequest, payload: TagRenameIn):
-    """Rename a tag across all contacts."""
-    if not payload.old or not payload.new:
-        return {"detail": "Both 'old' and 'new' are required.", "count": 0}
-    qs = Contact.objects.filter(tags__contains=[payload.old])
-    if not request.user.is_superuser and request.user.agency_id:
-        qs = qs.filter(agency_id=request.user.agency_id)
-    count = 0
-    for c in qs:
-        tags = c.tags or []
-        c.tags = [payload.new if t == payload.old else t for t in tags]
-        c.save(update_fields=["tags"])
-        count += 1
-    return {"detail": f"Renamed '{payload.old}' → '{payload.new}' on {count} contacts.", "count": count}
+@router.get("/{contact_id}/mortgages", response=list[MortgageOut])
+def list_mortgages(request: HttpRequest, contact_id: int):
+    c = get_object_or_404(Contact, pk=contact_id)
+    return [_mortgage_dict(m) for m in c.mortgages.all()]
 
 
-class TagMergeIn(Schema):
-    sources: list[str]
-    target: str
+@router.post("/{contact_id}/mortgages", response=MortgageOut)
+def create_mortgage(request: HttpRequest, contact_id: int, payload: MortgageIn):
+    c = get_object_or_404(Contact, pk=contact_id)
+    data = payload.dict()
+    term_end_str = data.pop("term_end", None)
+    term_end = None
+    if term_end_str:
+        from datetime import date
+        try:
+            term_end = date.fromisoformat(term_end_str[:10])
+        except ValueError:
+            pass
+    m = ContactMortgage.objects.create(contact=c, term_end=term_end, **data)
+    return _mortgage_dict(m)
 
 
-@router.post("/tags/merge")
-def merge_tags(request: HttpRequest, payload: TagMergeIn):
-    """Merge multiple source tags into a single target tag."""
-    if not payload.sources or not payload.target:
-        return {"detail": "Both 'sources' and 'target' are required.", "count": 0}
-    from django.db.models import Q as DQ
-
-    filters = DQ()
-    for s in payload.sources:
-        filters |= DQ(tags__contains=[s])
-
-    qs = Contact.objects.filter(filters)
-    if not request.user.is_superuser and request.user.agency_id:
-        qs = qs.filter(agency_id=request.user.agency_id)
-    count = 0
-    for c in qs:
-        tags: list = c.tags or []
-        new_tags = [payload.target if t in payload.sources else t for t in tags]
-        # Deduplicate while preserving order
-        seen: set = set()
-        deduped = []
-        for t in new_tags:
-            if t not in seen:
-                seen.add(t)
-                deduped.append(t)
-        c.tags = deduped
-        c.save(update_fields=["tags"])
-        count += 1
-    sources_str = ", ".join(f"'{s}'" for s in payload.sources)
-    return {"detail": f"Merged {sources_str} into '{payload.target}' on {count} contacts.", "count": count}
+@router.patch("/{contact_id}/mortgages/{mortgage_id}", response=MortgageOut)
+def update_mortgage(request: HttpRequest, contact_id: int, mortgage_id: int, payload: MortgageIn):
+    m = get_object_or_404(ContactMortgage, pk=mortgage_id, contact_id=contact_id)
+    data = payload.dict(exclude_unset=True)
+    term_end_str = data.pop("term_end", None)
+    if term_end_str is not None:
+        from datetime import date
+        try:
+            m.term_end = date.fromisoformat(term_end_str[:10])
+        except ValueError:
+            m.term_end = None
+    for k, v in data.items():
+        setattr(m, k, v)
+    m.save()
+    return _mortgage_dict(m)
 
 
-class TagDeleteIn(Schema):
-    tag: str
+@router.delete("/{contact_id}/mortgages/{mortgage_id}")
+def delete_mortgage(request: HttpRequest, contact_id: int, mortgage_id: int):
+    m = get_object_or_404(ContactMortgage, pk=mortgage_id, contact_id=contact_id)
+    m.delete()
+    return {"detail": "deleted"}
 
 
-@router.post("/tags/delete")
-def delete_tag(request: HttpRequest, payload: TagDeleteIn):
-    """Remove a tag from all contacts."""
-    if not payload.tag:
-        return {"detail": "'tag' is required.", "count": 0}
-    qs = Contact.objects.filter(tags__contains=[payload.tag])
-    if not request.user.is_superuser and request.user.agency_id:
-        qs = qs.filter(agency_id=request.user.agency_id)
-    count = 0
-    for c in qs:
-        tags = c.tags or []
-        c.tags = [t for t in tags if t != payload.tag]
-        c.save(update_fields=["tags"])
-        count += 1
-    return {"detail": f"Removed tag '{payload.tag}' from {count} contacts.", "count": count}
+def _mortgage_dict(m: ContactMortgage) -> dict:
+    return {
+        "id": m.id,
+        "lender": m.lender,
+        "amount": m.amount,
+        "rate": m.rate,
+        "term_end": m.term_end.isoformat() if m.term_end else None,
+        "notes": m.notes,
+        "created_at": m.created_at.isoformat(),
+        "updated_at": m.updated_at.isoformat(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# E4 — DSG self-service token mint (authenticated endpoint)
+# ---------------------------------------------------------------------------
+
+@router.post("/{contact_id}/dsg-token")
+def mint_dsg_token(request: HttpRequest, contact_id: int):
+    """Mint a DSG self-service token for the contact.
+
+    Returns the full self-service URL the agent can share with the contact.
+    The URL points to the public (unauthenticated) /cp/contact-profile/<token>
+    endpoint where the contact can review and update their own data + consent.
+    """
+    get_object_or_404(Contact, pk=contact_id)  # 404 guard
+
+    from apps.public.tokens import mint as _mint
+    token = _mint("contact-profile", {"pk": contact_id})
+
+    return {"token": token, "url": f"/cp/contact-profile/{token}"}

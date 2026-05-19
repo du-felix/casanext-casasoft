@@ -71,9 +71,16 @@ class Message(models.Model):
     to_address = models.CharField(max_length=200, blank=True)
     from_address = models.CharField(max_length=200, blank=True)
 
+    # Tracking — populated by the unauthenticated /pt/o/{mid}.gif and /pt/c/{mid} endpoints.
+    tracking_id = models.CharField(max_length=64, unique=True, null=True, blank=True, db_index=True)
+    campaign = models.ForeignKey(
+        "Campaign", on_delete=models.SET_NULL, null=True, blank=True, related_name="messages"
+    )
+
     sent_at = models.DateTimeField(null=True, blank=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
     opened_at = models.DateTimeField(null=True, blank=True)
+    clicked_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -100,12 +107,18 @@ class Campaign(models.Model):
 
     agency = models.ForeignKey("agencies.Agency", on_delete=models.CASCADE, related_name="campaigns")
     name = models.CharField(max_length=200)
-    template = models.ForeignKey(MessageTemplate, on_delete=models.SET_NULL, null=True)
+    subject = models.CharField(max_length=400, blank=True)
+    body = models.TextField(blank=True)
+    template = models.ForeignKey(MessageTemplate, on_delete=models.SET_NULL, null=True, blank=True)
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.DRAFT)
     scheduled_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
     recipient_count = models.PositiveIntegerField(default=0)
     sent_count = models.PositiveIntegerField(default=0)
     opened_count = models.PositiveIntegerField(default=0)
+    clicked_count = models.PositiveIntegerField(default=0)
+    # Recipient filter — serialised as JSON: {"tags": [...], "kind": "..."}
+    recipient_filter = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

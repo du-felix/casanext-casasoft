@@ -1,0 +1,150 @@
+{% extends "website/base.html" %}
+
+{% block description %}{{ prop.title }}{% if prop.city %} in {{ prop.city }}{% endif %}{% if prop.zip_code %} {{ prop.zip_code }}{% endif %}{% if prop.rooms %} — {{ prop.rooms }} rooms{% endif %}{% if prop.living_surface %}, {{ prop.living_surface }} m²{% endif %}. {{ price }}{% endblock %}
+
+{% block og_extra %}
+{% if photos %}
+<meta property="og:image" content="{{ photos.0.url }}" />
+{% endif %}
+<meta property="og:description" content="{{ prop.title }}{% if prop.city %} — {{ prop.city }}{% endif %}. {{ price }}" />
+<meta property="og:type" content="website" />
+{% endblock %}
+
+{% block head_extra %}
+<!-- JSON-LD: Product + Residence structured data -->
+<script type="application/ld+json">{{ jsonld }}</script>
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top: 1.5rem;">
+
+  <!-- ── Breadcrumb ── -->
+  <nav aria-label="Breadcrumb" style="font-size:0.85rem; color: var(--text-muted); margin-bottom:1.25rem;">
+    <a href="{{ back_url }}">{{ agency.name }}</a>
+    <span aria-hidden="true"> / </span>
+    <span aria-current="page">{{ prop.title }}</span>
+  </nav>
+
+  <!-- ── Title + Price ── -->
+  <section aria-labelledby="listing-heading" style="margin-bottom:1.5rem;">
+    <h1 id="listing-heading">{{ prop.title }}</h1>
+    <p style="margin-top:0.3rem; color:var(--text-muted);">
+      <span class="badge">{{ prop.get_property_type_display }}</span>
+      <span class="badge" style="margin-left:0.3rem;">{{ prop.get_offer_type_display }}</span>
+      {% if prop.city %}
+      <span style="margin-left:0.5rem;">
+        {% if prop.street and not prop.address_hidden %}{{ prop.street }}{% if prop.street_number %} {{ prop.street_number }}{% endif %}, {% endif %}
+        {{ prop.city }}{% if prop.zip_code %} {{ prop.zip_code }}{% endif %}
+      </span>
+      {% endif %}
+    </p>
+    {% if price %}
+    <p style="font-size:1.5rem; font-weight:600; color:var(--clay); margin-top:0.6rem;">{{ price }}</p>
+    {% endif %}
+  </section>
+
+  <div style="display:grid; gap:2rem; grid-template-columns:1fr; max-width:840px;">
+
+    <!-- ── Hero photo ── -->
+    {% if photos %}
+    <figure style="margin:0; border-radius:var(--radius); overflow:hidden;">
+      <img
+        src="{{ photos.0.url }}"
+        alt="{{ photos.0.title }}"
+        style="width:100%; aspect-ratio:16/9; object-fit:cover;"
+        loading="eager"
+        width="840"
+        height="473"
+      />
+    </figure>
+    {% endif %}
+
+    <!-- ── Description / Prose ── -->
+    {% if prose %}
+    <section aria-labelledby="description-heading">
+      <h2 id="description-heading">Description</h2>
+      <div style="margin-top:0.75rem; line-height:1.7; white-space:pre-line;">{{ prose }}</div>
+      {# NOTE: prose comes from WebsitePageCache.prose_json['neutral'] if populated by
+         the AI enrichment pass (separate team's job per D1 spec), otherwise falls back
+         to Property.description — no invented text. #}
+    </section>
+    {% endif %}
+
+    <!-- ── Key Specs ── -->
+    {% if specs %}
+    <section aria-labelledby="specs-heading">
+      <h2 id="specs-heading">Key specifications</h2>
+      <div class="card" style="margin-top:0.75rem;">
+        <table class="specs-table">
+          <tbody>
+            {% for label, value in specs %}
+            <tr>
+              <th scope="row">{{ label }}</th>
+              <td>{{ value }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- ── Features ── -->
+    {% if features %}
+    <section aria-labelledby="features-heading">
+      <h2 id="features-heading">Features</h2>
+      <ul style="margin-top:0.75rem; list-style:none; display:flex; flex-wrap:wrap; gap:0.5rem;">
+        {% for feat in features %}
+        <li class="badge">{{ feat }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <!-- ── Photo Gallery ── -->
+    {% if photos|length > 1 %}
+    <section aria-labelledby="gallery-heading">
+      <h2 id="gallery-heading">Photos</h2>
+      <div class="gallery" style="margin-top:0.75rem;" role="list">
+        {% for photo in photos %}
+        <figure class="gallery-item" role="listitem" style="margin:0;">
+          <img
+            src="{{ photo.url }}"
+            alt="{{ photo.title }}"
+            loading="lazy"
+            width="300"
+            height="225"
+          />
+        </figure>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- ── Agency contact CTA ── -->
+    <section aria-labelledby="contact-heading" style="margin-top:1rem;">
+      <h2 id="contact-heading">Interested? Contact us</h2>
+      <div class="contact-strip" style="margin-top:0.75rem;">
+        <div>
+          <div class="label">Agency</div>
+          <div class="value">{{ agency.name }}</div>
+        </div>
+        {% if agency.email %}
+        <div>
+          <div class="label">Email</div>
+          <div class="value"><a href="mailto:{{ agency.email }}?subject=Inquiry: {{ prop.title|urlencode }}">{{ agency.email }}</a></div>
+        </div>
+        {% endif %}
+        {% if agency.phone %}
+        <div>
+          <div class="label">Phone</div>
+          <div class="value"><a href="tel:{{ agency.phone }}">{{ agency.phone }}</a></div>
+        </div>
+        {% endif %}
+        <a href="{{ back_url }}" class="btn btn-outline">← All listings</a>
+      </div>
+    </section>
+
+  </div>{# /grid #}
+</div>
+{% endblock %}

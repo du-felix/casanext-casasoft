@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{{ page_title }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}{% endblock %}" />
+  {% if canonical_url %}
+  <link rel="canonical" href="{{ canonical_url }}" />
+  {% endif %}
+  <!-- Open Graph -->
+  <meta property="og:title" content="{% block og_title %}{{ page_title }}{% endblock %}" />
+  <meta property="og:type" content="website" />
+  {% if canonical_url %}
+  <meta property="og:url" content="{{ canonical_url }}" />
+  {% endif %}
+  {% block og_extra %}{% endblock %}
+
+  <!-- Geist font — same as the SPA; no serif anywhere -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Design-token subset for the public site.
+       Mirrors the SPA tokens from frontend/src/index.css.
+       Accent: --clay = oklch(0.56 0.21 285) (violet)
+       Surfaces: --paper = white, --canvas = near-white cool-tinted
+    */
+    :root {
+      --clay: oklch(0.56 0.21 285);
+      --clay-hover: oklch(0.50 0.22 285);
+      --clay-soft: oklch(0.95 0.04 285);
+      --clay-soft-strong: oklch(0.90 0.07 285);
+      --paper: #ffffff;
+      --canvas: oklch(0.98 0.004 260);
+      --text-base: oklch(0.18 0.02 260);
+      --text-muted: oklch(0.50 0.02 260);
+      --border: oklch(0.88 0.01 260);
+      --radius: 10px;
+      --font: 'Geist', system-ui, -apple-system, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-family: var(--font); background: var(--canvas); color: var(--text-base); }
+    body { min-height: 100vh; }
+    a { color: var(--clay); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    img { max-width: 100%; height: auto; display: block; }
+
+    /* Layout */
+    .site-header {
+      background: var(--paper);
+      border-bottom: 1px solid var(--border);
+      padding: 0 1.5rem;
+    }
+    .site-header-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      height: 60px;
+    }
+    .site-header .logo img { height: 36px; }
+    .site-header .logo-text {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--text-base);
+      text-decoration: none;
+    }
+    .site-header .logo-text:hover { text-decoration: none; }
+
+    .site-footer {
+      background: var(--paper);
+      border-top: 1px solid var(--border);
+      padding: 2rem 1.5rem;
+      margin-top: 4rem;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+    .site-footer-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; }
+    .section { padding: 3rem 0; }
+
+    /* Typography */
+    h1 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+    h2 { font-size: clamp(1.2rem, 2.5vw, 1.7rem); font-weight: 600; letter-spacing: -0.01em; }
+    h3 { font-size: 1rem; font-weight: 600; }
+    p { line-height: 1.6; }
+    .text-muted { color: var(--text-muted); font-size: 0.9rem; }
+
+    /* Cards */
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .card:hover { border-color: var(--clay); }
+    .card-body { padding: 1rem; }
+    .card-title { font-weight: 600; font-size: 0.95rem; margin-bottom: 0.25rem; }
+    .card-meta { font-size: 0.8rem; color: var(--text-muted); }
+    .card-price {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--clay);
+      margin-top: 0.5rem;
+    }
+
+    /* Grid */
+    .grid-listings {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1.25rem;
+    }
+
+    /* Button */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.55rem 1.1rem;
+      border-radius: 6px;
+      font-weight: 500;
+      font-size: 0.9rem;
+      cursor: pointer;
+      border: none;
+      transition: background 0.15s;
+    }
+    .btn-primary {
+      background: var(--clay);
+      color: #fff;
+    }
+    .btn-primary:hover {
+      background: var(--clay-hover);
+      text-decoration: none;
+    }
+    .btn-outline {
+      background: transparent;
+      color: var(--clay);
+      border: 1px solid var(--clay);
+    }
+    .btn-outline:hover {
+      background: var(--clay-soft);
+      text-decoration: none;
+    }
+
+    /* Badge */
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-weight: 500;
+      background: var(--clay-soft);
+      color: var(--clay);
+    }
+
+    /* Photo */
+    .photo-aspect {
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      background: var(--border);
+    }
+    .photo-aspect img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.3s;
+    }
+    .card:hover .photo-aspect img { transform: scale(1.03); }
+    .photo-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    /* Specs table */
+    .specs-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .specs-table th, .specs-table td {
+      padding: 0.55rem 0.75rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    .specs-table th { color: var(--text-muted); font-weight: 500; width: 40%; }
+    .specs-table tr:last-child th,
+    .specs-table tr:last-child td { border-bottom: none; }
+
+    /* Gallery */
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 0.75rem;
+    }
+    .gallery-item { border-radius: 6px; overflow: hidden; aspect-ratio: 4/3; }
+    .gallery-item img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* FAQ */
+    .faq-item { border-bottom: 1px solid var(--border); padding: 1rem 0; }
+    .faq-item:last-child { border-bottom: none; }
+    .faq-question { font-weight: 600; margin-bottom: 0.4rem; }
+    .faq-answer { color: var(--text-muted); line-height: 1.6; }
+
+    /* Hero */
+    .hero { padding: 3.5rem 0 2.5rem; }
+    .hero h1 { margin-bottom: 0.75rem; }
+    .hero .tagline { font-size: 1.05rem; color: var(--text-muted); margin-bottom: 1.5rem; max-width: 540px; }
+
+    /* Contact strip */
+    .contact-strip {
+      background: var(--clay-soft);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+      align-items: center;
+    }
+    .contact-strip .label { font-size: 0.8rem; color: var(--text-muted); }
+    .contact-strip .value { font-weight: 500; }
+
+    /* Responsive */
+    @media (max-width: 640px) {
+      .grid-listings { grid-template-columns: 1fr; }
+      .gallery { grid-template-columns: repeat(2, 1fr); }
+      .contact-strip { flex-direction: column; gap: 0.75rem; }
+    }
+  </style>
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <header class="site-header" role="banner">
+    <div class="site-header-inner">
+      {% if agency.logo_url %}
+      <a href="/a/{{ agency.slug }}/" class="logo" aria-label="{{ agency.name }} Home">
+        <img src="{{ agency.logo_url }}" alt="{{ agency.name }} logo" />
+      </a>
+      {% else %}
+      <a href="/a/{{ agency.slug }}/" class="logo-text">{{ agency.name }}</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <main id="main-content" role="main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="site-footer-inner">
+      <span>© {{ agency.name }}{% if agency.city %} · {{ agency.city }}{% endif %}</span>
+      {% if agency.email %}<a href="mailto:{{ agency.email }}">{{ agency.email }}</a>{% endif %}
+      {% if agency.phone %}<span>{{ agency.phone }}</span>{% endif %}
+      <span>
+        <a href="/a/{{ agency.slug }}/sitemap.xml">Sitemap</a> ·
+        <a href="/a/{{ agency.slug }}/feed.json">JSON Feed</a> ·
+        <a href="/a/{{ agency.slug }}/llms.txt">llms.txt</a>
+      </span>
+    </div>
+  </footer>
+
+  {% block body_scripts %}{% endblock %}
+</body>
+</html>

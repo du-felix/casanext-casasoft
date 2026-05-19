@@ -2,12 +2,80 @@
 
 Pure DB logic — works with or without AI credentials. When AI is configured the
 endpoint optionally appends LLM-written rationales on top of the score.
+
+E4 — polygon geometry filter:
+  If a SearchProfile has ``polygon_geojson`` set AND the property has
+  ``latitude``/``longitude``, a pure-Python ray-casting point-in-polygon test
+  runs BEFORE the attribute score is computed. A property outside the polygon
+  receives score 0 regardless of attributes. No external geometry dependencies.
 """
 
 from decimal import Decimal
+from typing import Any
 
 from apps.contacts.models import SearchProfile
 from apps.properties.models import Property
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python point-in-polygon (ray casting, no external deps)
+# ---------------------------------------------------------------------------
+
+def _point_in_polygon(lat: float, lng: float, coordinates: list[list[list[float]]]) -> bool:
+    """Ray-casting test for a GeoJSON Polygon's first ring (exterior).
+
+    ``coordinates`` is the GeoJSON ``Polygon.coordinates`` value — a list of
+    rings where each ring is a list of [longitude, latitude] pairs.
+
+    Returns True when (lat, lng) is inside (or on the boundary of) the
+    exterior ring. Holes (inner rings at index >0) are ignored — we only care
+    about the broad search area, not excluding pockets within it.
+    """
+    if not coordinates:
+        return False
+    ring = coordinates[0]  # exterior ring
+    n = len(ring)
+    if n < 3:
+        return False
+
+    inside = False
+    # GeoJSON uses [lng, lat] order
+    x, y = lng, lat
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / (yj - yi + 1e-15) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _passes_polygon(prop: Property, sp: SearchProfile) -> bool:
+    """Return True when the property should not be excluded by polygon filter.
+
+    If the profile has no polygon, or the property has no coordinates, the
+    filter is considered inactive and True is returned (no restriction).
+    """
+    geojson: Any = sp.polygon_geojson
+    if not geojson:
+        return True  # no polygon set → no geo restriction
+
+    if prop.latitude is None or prop.longitude is None:
+        # Property not geocoded — cannot test; allow it through so we don't
+        # penalise listings that haven't been geocoded yet.
+        return True
+
+    try:
+        lat = float(prop.latitude)
+        lng = float(prop.longitude)
+        geotype = (geojson.get("type") or "").lower()
+        coords = geojson.get("coordinates")
+        if geotype != "polygon" or not coords:
+            return True  # malformed / unsupported shape → no restriction
+        return _point_in_polygon(lat, lng, coords)
+    except Exception:  # noqa: BLE001 — never crash the scorer on bad geometry
+        return True
 
 
 def _within(value, lo, hi) -> bool | None:
@@ -30,6 +98,11 @@ def _within(value, lo, hi) -> bool | None:
 def score_match(prop: Property, sp: SearchProfile) -> int:
     """Return 0-100. The cheap version: fixed weights, no LLM."""
     if not sp.is_active:
+        return 0
+
+    # E4 geometry gate: polygon filter wins; a property outside the search
+    # polygon scores 0 regardless of attribute match.
+    if not _passes_polygon(prop, sp):
         return 0
 
     weights = {

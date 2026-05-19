@@ -13,7 +13,13 @@ import {
   FileText,
   Sparkles,
   Plus,
+  Download,
+  CreditCard,
+  Trash2,
+  Shield,
+  Link2,
 } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -23,20 +29,37 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import { api } from '@/lib/api'
-import type { ContactDetail as C } from '@/lib/types'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { api, API_BASE } from '@/lib/api'
+import type { ContactDetail as C, ContactMortgage } from '@/lib/types'
 import { formatCurrency, formatDate, formatDateTime, initials } from '@/lib/utils'
 import { CONTACT_KIND_LABEL, CONTACT_KIND_TONE } from '@/lib/labels'
 import { useQuickCreate } from '@/components/QuickCreate'
+import {
+  useCreateMortgage,
+  useUpdateMortgage,
+  useDeleteMortgage,
+  useMintDsgToken,
+} from '@/lib/mutations'
 
 export function ContactDetail() {
   const { id } = useParams({ from: '/app/contacts/$id' })
   const openQuickCreate = useQuickCreate((s) => s.open)
+  const mintDsg = useMintDsgToken(Number(id))
 
   const query = useQuery({
     queryKey: ['contact', id],
     queryFn: async () => {
       const res = await api.get<C>(`/contacts/${id}`)
+      return res.data
+    },
+  })
+
+  const mortgagesQuery = useQuery({
+    queryKey: ['mortgages', Number(id)],
+    queryFn: async () => {
+      const res = await api.get<ContactMortgage[]>(`/contacts/${id}/mortgages`)
       return res.data
     },
   })
@@ -106,12 +129,34 @@ export function ContactDetail() {
                 </div>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => openQuickCreate('message')}>
                 <MessageSquare className="mr-2 h-4 w-4" /> Message
               </Button>
-              <Button variant="outline" size="sm" onClick={() => toast.success('Exposé email prepared')}>
-                <FileText className="mr-2 h-4 w-4" /> Send exposé
+              {/* E4 — vCard export */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.open(`${API_BASE}/contacts/${id}/vcard`, '_blank')}
+              >
+                <Download className="mr-2 h-4 w-4" /> vCard
+              </Button>
+              {/* E4 — address-sheet PDF */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.open(`${API_BASE}/contacts/${id}/address-sheet`, '_blank')}
+              >
+                <FileText className="mr-2 h-4 w-4" /> Address sheet
+              </Button>
+              {/* E4 — DSG self-service link */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => mintDsg.mutate()}
+                disabled={mintDsg.isPending}
+              >
+                <Shield className="mr-2 h-4 w-4" /> DSG link
               </Button>
               <Button size="sm" onClick={() => toast('Opening contact editor…')}>
                 <Edit className="mr-2 h-4 w-4" /> Edit
@@ -128,6 +173,9 @@ export function ContactDetail() {
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="searches">Search profiles ({c.search_profiles.length})</TabsTrigger>
               <TabsTrigger value="activity">Activity</TabsTrigger>
+              <TabsTrigger value="mortgages">
+                Mortgages ({mortgagesQuery.data?.length ?? 0})
+              </TabsTrigger>
               <TabsTrigger value="properties">Properties</TabsTrigger>
               <TabsTrigger value="documents">Documents</TabsTrigger>
             </TabsList>
@@ -296,6 +344,11 @@ export function ContactDetail() {
               )}
             </TabsContent>
 
+            {/* E4 — Mortgages tab */}
+            <TabsContent value="mortgages">
+              <MortgagesSection contactId={Number(id)} mortgages={mortgagesQuery.data ?? []} />
+            </TabsContent>
+
             <TabsContent value="properties">
               <Card><CardContent className="py-12 text-center text-muted-foreground">Linked properties will appear here.</CardContent></Card>
             </TabsContent>
@@ -356,6 +409,205 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
     <div>
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-sm">{value}</div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// E4 — Mortgages section
+// ---------------------------------------------------------------------------
+
+function MortgagesSection({
+  contactId,
+  mortgages,
+}: {
+  contactId: number
+  mortgages: ContactMortgage[]
+}) {
+  const createMortgage = useCreateMortgage(contactId)
+  const updateMortgage = useUpdateMortgage(contactId)
+  const deleteMortgage = useDeleteMortgage(contactId)
+
+  const [showForm, setShowForm] = useState(false)
+  const [editId, setEditId] = useState<number | null>(null)
+  const [form, setForm] = useState({
+    lender: '',
+    amount: '',
+    rate: '',
+    term_end: '',
+    notes: '',
+  })
+
+  function resetForm() {
+    setForm({ lender: '', amount: '', rate: '', term_end: '', notes: '' })
+    setShowForm(false)
+    setEditId(null)
+  }
+
+  function startEdit(m: ContactMortgage) {
+    setForm({
+      lender: m.lender,
+      amount: m.amount ?? '',
+      rate: m.rate ?? '',
+      term_end: m.term_end ?? '',
+      notes: m.notes,
+    })
+    setEditId(m.id)
+    setShowForm(true)
+  }
+
+  function handleSubmit() {
+    const payload = {
+      lender: form.lender,
+      amount: form.amount ? parseFloat(form.amount) : null,
+      rate: form.rate ? parseFloat(form.rate) : null,
+      term_end: form.term_end || null,
+      notes: form.notes,
+    }
+    if (editId !== null) {
+      updateMortgage.mutate({ id: editId, ...payload }, { onSuccess: resetForm })
+    } else {
+      createMortgage.mutate(payload, { onSuccess: resetForm })
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium text-muted-foreground">Mortgages</h3>
+        {!showForm && (
+          <Button size="sm" onClick={() => setShowForm(true)}>
+            <Plus className="mr-2 h-4 w-4" /> Add mortgage
+          </Button>
+        )}
+      </div>
+
+      {showForm && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              {editId !== null ? 'Edit mortgage' : 'New mortgage'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs text-muted-foreground">Lender</Label>
+                <Input
+                  value={form.lender}
+                  onChange={(e) => setForm((f) => ({ ...f, lender: e.target.value }))}
+                  placeholder="UBS, ZKB…"
+                />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Amount (CHF)</Label>
+                <Input
+                  type="number"
+                  value={form.amount}
+                  onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
+                  placeholder="500000"
+                />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Rate (e.g. 0.0175 = 1.75%)</Label>
+                <Input
+                  type="number"
+                  step="0.0001"
+                  value={form.rate}
+                  onChange={(e) => setForm((f) => ({ ...f, rate: e.target.value }))}
+                  placeholder="0.0175"
+                />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Fixed-rate term end</Label>
+                <Input
+                  type="date"
+                  value={form.term_end}
+                  onChange={(e) => setForm((f) => ({ ...f, term_end: e.target.value }))}
+                />
+              </div>
+              <div className="col-span-2">
+                <Label className="text-xs text-muted-foreground">Notes</Label>
+                <Input
+                  value={form.notes}
+                  onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                  placeholder="Any notes…"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                onClick={handleSubmit}
+                disabled={createMortgage.isPending || updateMortgage.isPending}
+                className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+              >
+                {editId !== null ? 'Update' : 'Save'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={resetForm}>
+                Cancel
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {mortgages.length === 0 && !showForm ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+            <CreditCard className="h-8 w-8 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">No mortgages recorded for this contact.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        mortgages.map((m) => (
+          <Card key={m.id}>
+            <CardContent className="p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="grid grid-cols-2 gap-2 text-sm flex-1">
+                  <Field label="Lender" value={m.lender || '—'} />
+                  <Field
+                    label="Amount"
+                    value={m.amount ? formatCurrency(Number(m.amount)) : '—'}
+                  />
+                  <Field
+                    label="Rate"
+                    value={
+                      m.rate
+                        ? `${(Number(m.rate) * 100).toFixed(2)} %`
+                        : '—'
+                    }
+                  />
+                  <Field label="Term end" value={formatDate(m.term_end)} />
+                  {m.notes && (
+                    <div className="col-span-2">
+                      <div className="text-xs text-muted-foreground">Notes</div>
+                      <div className="text-sm">{m.notes}</div>
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-1 shrink-0">
+                  <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => startEdit(m)}>
+                    <Edit className="h-3 w-3" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-destructive hover:text-destructive"
+                    onClick={() => {
+                      if (confirm('Delete this mortgage record?')) {
+                        deleteMortgage.mutate(m.id)
+                      }
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))
+      )}
     </div>
   )
 }

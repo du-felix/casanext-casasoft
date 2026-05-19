@@ -41,6 +41,8 @@ INSTALLED_APPS = [
     "apps.openapi",
     "apps.mandates",
     "apps.projects",
+    "apps.website",
+    "apps.tenancies",
 ]
 
 MIDDLEWARE = [

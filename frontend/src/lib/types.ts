@@ -195,6 +195,20 @@ export interface SearchProfile {
   notes: string
   notify_email: boolean
   notify_in_app: boolean
+  // E4: optional GeoJSON Polygon — null means no geo restriction
+  polygon_geojson: Record<string, unknown> | null
+}
+
+// E4 — ContactMortgage
+export interface ContactMortgage {
+  id: number
+  lender: string
+  amount: string | null
+  rate: string | null
+  term_end: string | null
+  notes: string
+  created_at: string
+  updated_at: string
 }
 
 export interface ContactActivity {
@@ -307,11 +321,16 @@ export interface Message {
 export interface Campaign {
   id: number
   name: string
+  subject: string
+  body: string
   status: string
   scheduled_at: string | null
+  sent_at: string | null
   recipient_count: number
   sent_count: number
   opened_count: number
+  clicked_count: number
+  recipient_filter: { kind?: string; tags?: string[] }
   updated_at: string
 }
 

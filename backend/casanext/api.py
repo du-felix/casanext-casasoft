@@ -22,6 +22,10 @@ from apps.tasks.api import router as tasks_router
 from apps.viewings.api import router as viewings_router
 from apps.openapi.management_api import router as developer_router
 from apps.integrations.feeds import feed_router
+from apps.communications.tracking import router as tracking_router
+from apps.contacts.selfservice import router as contact_portal_router
+from apps.tenancies.api import router as tenancies_router
+from apps.tenancies.public_api import rent_public_router
 
 api = NinjaAPI(
     title="Casanext API",
@@ -41,6 +45,12 @@ api.add_router("/public", public_router)
 # Do not add django_auth here.
 api.add_router("/feed", feed_router)
 
+# More UNAUTHENTICATED public sub-surfaces (each rate-limited via
+# apps.public.throttle). Do not add django_auth to these.
+api.add_router("/pt", tracking_router)  # A5 campaign open-pixel / click-redirect
+api.add_router("/cp", contact_portal_router)  # E4 DSG contact self-service
+api.add_router("/rent", rent_public_router)  # G5 public vacancies / rental application
+
 # All other routers require session auth
 api.add_router("/agencies", agencies_router, auth=django_auth)
 api.add_router("/properties", properties_router, auth=django_auth)
@@ -57,6 +67,7 @@ api.add_router("/ai", ai_router, auth=django_auth)
 api.add_router("/reports", reports_router, auth=django_auth)
 api.add_router("/mandates", mandates_router, auth=django_auth)
 api.add_router("/projects", projects_router, auth=django_auth)
+api.add_router("/tenancies", tenancies_router, auth=django_auth)
 # Developer settings (API key + webhook management) — session auth,
 # used by Settings → Developer tab in the SPA.
 api.add_router("/developer", developer_router, auth=django_auth)
