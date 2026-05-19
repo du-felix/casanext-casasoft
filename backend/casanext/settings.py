@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.agent",
     "apps.acquisition",
     "apps.compliance",
+    "apps.mandates",
 ]
 
 MIDDLEWARE = [
