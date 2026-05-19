@@ -95,7 +95,7 @@ class Message(models.Model):
     # Opaque id embedded in the open-pixel / click-redirect URLs. Set on every
     # outbound message so engagement can be attributed without exposing the PK.
     tracking_id = models.CharField(
-        max_length=48, unique=True, default=_gen_tracking_id, db_index=True
+        max_length=48, unique=True, default=_gen_tracking_id
     )
 
     created_at = models.DateTimeField(auto_now_add=True)

@@ -64,14 +64,13 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="message",
             name="tracking_id",
-            field=models.CharField(db_index=True, max_length=48, null=True),
+            field=models.CharField(max_length=48, null=True),
         ),
         migrations.RunPython(backfill_tracking_ids, noop),
         migrations.AlterField(
             model_name="message",
             name="tracking_id",
             field=models.CharField(
-                db_index=True,
                 default=apps.communications.models._gen_tracking_id,
                 max_length=48,
                 unique=True,
