@@ -1,4 +1,6 @@
-"""Communications API — templates, messages, campaigns, inbox."""
+"""Communications API — templates, messages, campaigns, inbox, auto-responder."""
+
+import json
 
 from django.db.models import Q
 from django.http import HttpRequest
@@ -8,7 +10,10 @@ from ninja import Router, Schema
 from ninja.errors import HttpError
 from ninja.pagination import LimitOffsetPagination, paginate
 
-from .models import Campaign, EmailMessage, Message, MessageTemplate
+from apps.contacts.models import Contact
+
+from .autoresponder import email_adapter_ready, process as autoresponder_process
+from .models import AutoResponderRule, Campaign, EmailMessage, Message, MessageTemplate
 
 router = Router(tags=["communications"])
 
@@ -43,10 +48,19 @@ class CampaignOut(Schema):
     id: int
     name: str
     status: str
+    subject: str
+    body: str
+    audience: str
+    goal: str
+    language: str
+    related_property_id: int | None
+    recipient_filter: dict
     scheduled_at: str | None
+    sent_at: str | None
     recipient_count: int
     sent_count: int
     opened_count: int
+    clicked_count: int
     updated_at: str
 
 
@@ -117,11 +131,16 @@ class InboxRow(Schema):
     read: bool
     starred: bool
     replied: bool
+    auto_drafted: bool
 
 
 class InboxDetail(InboxRow):
     body_text: str
     body_html: str
+    # The AI auto-drafted reply (most recent draft Message for this thread's
+    # contact), surfaced inline so the broker can review/edit/send it.
+    draft_id: int | None = None
+    draft_body: str = ""
 
 
 class ReplyIn(Schema):
@@ -149,10 +168,25 @@ def _serialize(m: EmailMessage, detail: bool = False) -> dict:
         "read": m.read,
         "starred": m.starred,
         "replied": m.replied,
+        "auto_drafted": m.auto_drafted,
     }
     if detail:
         base["body_text"] = m.body_text
         base["body_html"] = m.body_html
+        draft = None
+        if m.auto_drafted:
+            draft = (
+                Message.objects.filter(
+                    agency_id=m.agency_id,
+                    direction=Message.Direction.OUTBOUND,
+                    status=Message.Status.DRAFT,
+                    to_address=m.from_address,
+                )
+                .order_by("-created_at")
+                .first()
+            )
+        base["draft_id"] = draft.id if draft else None
+        base["draft_body"] = draft.body if draft else ""
     return base
 
 
@@ -263,6 +297,138 @@ def reply_to_message(request: HttpRequest, message_id: int, payload: ReplyIn):
     return {"ok": True, "replied": True}
 
 
+# ---------- A3 · Auto-responder ---------------------------------------------
+
+
+class AutoDraftOut(Schema):
+    ok: bool
+    drafted: bool
+    draft_id: int | None = None
+    draft_body: str = ""
+    reason: str = ""
+
+
+@router.post("/inbox/{message_id}/auto-draft", response=AutoDraftOut)
+def auto_draft_message(request: HttpRequest, message_id: int):
+    """Demo trigger for the A3 auto-responder on a single inbound message.
+
+    Real ingest (IMAP adapter, B4) will call the same `autoresponder.process`.
+    Returns honest reasons when nothing is drafted (no rule / disabled / no AI).
+    """
+    m = get_object_or_404(EmailMessage, id=message_id, agency_id=request.user.agency_id)
+
+    rule = AutoResponderRule.objects.filter(
+        agency_id=m.agency_id, intent=m.intent, enabled=True
+    ).first()
+    if rule is None:
+        return {
+            "ok": True,
+            "drafted": False,
+            "reason": f"No enabled auto-responder rule for intent '{m.intent}'.",
+        }
+
+    msg = autoresponder_process(m)
+    if msg is None:
+        return {
+            "ok": True,
+            "drafted": False,
+            "reason": "AI is not configured for this agency — no draft fabricated.",
+        }
+    m.refresh_from_db(fields=["auto_drafted"])
+    return {
+        "ok": True,
+        "drafted": True,
+        "draft_id": msg.id,
+        "draft_body": msg.body,
+        "reason": "queued to send"
+        if msg.status == Message.Status.QUEUED
+        else "saved as draft (connect an email provider to auto-send)",
+    }
+
+
+class RuleOut(Schema):
+    intent: str
+    intent_label: str
+    enabled: bool
+    auto_send: bool
+    template_id: int | None
+    tone: str
+
+
+class RuleIn(Schema):
+    intent: str
+    enabled: bool = False
+    auto_send: bool = False
+    template_id: int | None = None
+    tone: str = "professional"
+
+
+# Intents that make sense to auto-respond to (spam excluded by default).
+_RULE_INTENTS = [c for c in EmailMessage.Intent.choices if c[0] != "spam"]
+
+
+@router.get("/autoresponder-rules", response=list[RuleOut])
+def list_autoresponder_rules(request: HttpRequest):
+    """One row per relevant intent — synthesises defaults for intents that
+    don't have a saved rule yet so the Settings UI can render every toggle."""
+    saved = {
+        r.intent: r
+        for r in AutoResponderRule.objects.filter(agency_id=request.user.agency_id)
+    }
+    out: list[dict] = []
+    for value, label in _RULE_INTENTS:
+        r = saved.get(value)
+        out.append(
+            {
+                "intent": value,
+                "intent_label": label,
+                "enabled": r.enabled if r else False,
+                "auto_send": r.auto_send if r else False,
+                "template_id": r.template_id if r else None,
+                "tone": r.tone if r else "professional",
+            }
+        )
+    return out
+
+
+@router.put("/autoresponder-rules", response=RuleOut)
+def upsert_autoresponder_rule(request: HttpRequest, payload: RuleIn):
+    """Upsert the rule for one intent (PUT — idempotent on agency+intent)."""
+    valid = {c[0] for c in _RULE_INTENTS}
+    if payload.intent not in valid:
+        raise HttpError(422, f"Unsupported intent '{payload.intent}'.")
+    if payload.template_id is not None and not MessageTemplate.objects.filter(
+        id=payload.template_id, agency_id=request.user.agency_id
+    ).exists():
+        raise HttpError(422, "Template not found for this agency.")
+
+    rule, _ = AutoResponderRule.objects.update_or_create(
+        agency_id=request.user.agency_id,
+        intent=payload.intent,
+        defaults={
+            "enabled": payload.enabled,
+            "auto_send": payload.auto_send,
+            "template_id": payload.template_id,
+            "tone": payload.tone or "professional",
+        },
+    )
+    return {
+        "intent": rule.intent,
+        "intent_label": rule.get_intent_display(),
+        "enabled": rule.enabled,
+        "auto_send": rule.auto_send,
+        "template_id": rule.template_id,
+        "tone": rule.tone,
+    }
+
+
+@router.get("/email-adapter-status")
+def email_adapter_status(request: HttpRequest):
+    """Whether a real email adapter is configured — drives the IntegrationGate
+    for auto-send + campaign send. Honest: no email adapter ships yet."""
+    return {"configured": email_adapter_ready(getattr(request.user, "agency_id", None))}
+
+
 # ---------- Templates CRUD --------------------------------------------------
 
 
@@ -318,21 +484,266 @@ def delete_template(request: HttpRequest, template_id: int):
     return {"ok": True}
 
 
+# ---------- A5 · Generative campaigns + tracking ----------------------------
+
+
+def _campaign_dict(c: Campaign) -> dict:
+    return {
+        "id": c.id,
+        "name": c.name,
+        "status": c.status,
+        "subject": c.subject,
+        "body": c.body,
+        "audience": c.audience,
+        "goal": c.goal,
+        "language": c.language,
+        "related_property_id": c.related_property_id,
+        "recipient_filter": c.recipient_filter or {},
+        "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
+        "sent_at": c.sent_at.isoformat() if c.sent_at else None,
+        "recipient_count": c.recipient_count,
+        "sent_count": c.sent_count,
+        "opened_count": c.opened_count,
+        "clicked_count": c.clicked_count,
+        "updated_at": c.updated_at.isoformat(),
+    }
+
+
+def _recipient_qs(agency_id: int, flt: dict):
+    """Resolve a campaign's recipient filter into a Contact queryset.
+
+    Only contacts with an email AND newsletter opt-in are eligible — Swiss
+    nFADP / opt-in compliance, same bar the rest of the app holds to."""
+    qs = Contact.objects.filter(agency_id=agency_id, newsletter_opt_in=True).exclude(
+        email=""
+    )
+    flt = flt or {}
+    if flt.get("kind"):
+        qs = qs.filter(kind=flt["kind"])
+    if flt.get("tag"):
+        qs = qs.filter(tags__contains=[flt["tag"]])
+    if flt.get("city"):
+        qs = qs.filter(city__icontains=flt["city"])
+    return qs
+
+
+def _merge(text: str, contact: Contact, prop) -> str:
+    repl = {
+        "{{first_name}}": contact.first_name or "",
+        "{{last_name}}": contact.last_name or "",
+        "{{property_title}}": (prop.title if prop else "") or "",
+    }
+    for k, v in repl.items():
+        text = text.replace(k, v)
+    return text
+
+
+class CampaignIn(Schema):
+    name: str
+    subject: str = ""
+    body: str = ""
+    audience: str = ""
+    goal: str = ""
+    language: str = "de"
+    related_property_id: int | None = None
+    recipient_filter: dict = {}
+
+
+class CampaignPatch(Schema):
+    name: str | None = None
+    subject: str | None = None
+    body: str | None = None
+    audience: str | None = None
+    goal: str | None = None
+    language: str | None = None
+    related_property_id: int | None = None
+    recipient_filter: dict | None = None
+
+
 @router.get("/campaigns", response=list[CampaignOut])
 def list_campaigns(request: HttpRequest):
     qs = Campaign.objects.all()
     if not request.user.is_superuser and request.user.agency_id:
         qs = qs.filter(agency_id=request.user.agency_id)
-    return [
-        {
-            "id": c.id,
-            "name": c.name,
-            "status": c.status,
-            "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
-            "recipient_count": c.recipient_count,
-            "sent_count": c.sent_count,
-            "opened_count": c.opened_count,
-            "updated_at": c.updated_at.isoformat(),
-        }
-        for c in qs
+    return [_campaign_dict(c) for c in qs]
+
+
+@router.get("/campaigns/{campaign_id}", response=CampaignOut)
+def get_campaign(request: HttpRequest, campaign_id: int):
+    c = get_object_or_404(Campaign, id=campaign_id, agency_id=request.user.agency_id)
+    return _campaign_dict(c)
+
+
+@router.post("/campaigns", response=CampaignOut)
+def create_campaign(request: HttpRequest, payload: CampaignIn):
+    prop_id = payload.related_property_id
+    if prop_id is not None:
+        from apps.properties.models import Property
+
+        if not Property.objects.filter(id=prop_id, agency_id=request.user.agency_id).exists():
+            raise HttpError(422, "Property not found for this agency.")
+    c = Campaign.objects.create(
+        agency_id=request.user.agency_id,
+        name=payload.name,
+        subject=payload.subject,
+        body=payload.body,
+        audience=payload.audience,
+        goal=payload.goal,
+        language=payload.language or "de",
+        related_property_id=prop_id,
+        recipient_filter=payload.recipient_filter or {},
+        status=Campaign.Status.DRAFT,
+    )
+    return _campaign_dict(c)
+
+
+@router.patch("/campaigns/{campaign_id}", response=CampaignOut)
+def update_campaign(request: HttpRequest, campaign_id: int, payload: CampaignPatch):
+    c = get_object_or_404(Campaign, id=campaign_id, agency_id=request.user.agency_id)
+    if c.status in (Campaign.Status.SENT, Campaign.Status.SENDING):
+        raise HttpError(409, "A sent campaign can't be edited.")
+    data = payload.dict(exclude_unset=True)
+    if "related_property_id" in data and data["related_property_id"] is not None:
+        from apps.properties.models import Property
+
+        if not Property.objects.filter(
+            id=data["related_property_id"], agency_id=request.user.agency_id
+        ).exists():
+            raise HttpError(422, "Property not found for this agency.")
+    for k, v in data.items():
+        setattr(c, k, v)
+    c.save()
+    return _campaign_dict(c)
+
+
+class DraftContentOut(Schema):
+    subject: str
+    body: str
+    model: str
+    ai: bool
+
+
+@router.post("/campaigns/{campaign_id}/draft-content", response=DraftContentOut)
+def draft_campaign_content(request: HttpRequest, campaign_id: int):
+    """Generate subject + body via the CAMPAIGN prompt and persist onto the
+    campaign. Honest 503 when AI isn't configured (same contract as apps/ai)."""
+    from apps.ai.prompts import CAMPAIGN
+    from apps.ai.services import chat, resolve_client
+
+    c = get_object_or_404(Campaign, id=campaign_id, agency_id=request.user.agency_id)
+    resolved = resolve_client(request.user.agency_id)
+    if resolved is None:
+        raise HttpError(
+            503, "AI not configured. Add an AI provider in Settings → Integrations."
+        )
+
+    prop_block = ""
+    if c.related_property_id and c.related_property:
+        p = c.related_property
+        bits = [f"Title: {p.title}", f"City: {p.city}"]
+        if p.price is not None:
+            bits.append(f"Price: {p.currency} {p.price:,.0f}")
+        if p.rooms is not None:
+            bits.append(f"Rooms: {p.rooms}")
+        prop_block = "\nFeatured property:\n" + "\n".join(bits)
+
+    user_msg = (
+        f"Audience: {c.audience or 'the agency contact base'}\n"
+        f"Goal: {c.goal or 'stay top of mind and invite a conversation'}\n"
+        f"Language: {c.language}{prop_block}"
+    )
+    try:
+        content, meta = chat(
+            resolved,
+            messages=[
+                {"role": "system", "content": CAMPAIGN},
+                {"role": "user", "content": user_msg},
+            ],
+            max_tokens=700,
+            temperature=0.5,
+            response_format={"type": "json_object"},
+        )
+        try:
+            data = json.loads(content)
+        except json.JSONDecodeError:
+            s, e = content.find("{"), content.rfind("}")
+            data = json.loads(content[s : e + 1]) if 0 <= s < e else {}
+    except HttpError:
+        raise
+    except Exception as ex:  # noqa: BLE001
+        raise HttpError(502, f"AI provider error: {ex}")
+
+    c.subject = (data.get("subject") or c.subject)[:200]
+    c.body = data.get("body") or c.body
+    c.save(update_fields=["subject", "body", "updated_at"])
+    return {"subject": c.subject, "body": c.body, "model": meta.get("model", ""), "ai": True}
+
+
+class CampaignSendOut(Schema):
+    ok: bool
+    status: str
+    sent_count: int
+    recipient_count: int
+    sent: bool
+    reason: str
+
+
+@router.post("/campaigns/{campaign_id}/send", response=CampaignSendOut)
+def send_campaign(request: HttpRequest, campaign_id: int):
+    """Materialise one tracked `Message` per recipient.
+
+    Gated like the inbox reply: with no email adapter the campaign goes to
+    status=draft and messages are written as drafts (the UI shows the
+    'connect email to send' IntegrationGate). Each Message gets a unique
+    `tracking_id` so the public open-pixel / click-redirect can attribute
+    engagement once the campaign is really sent."""
+    c = get_object_or_404(Campaign, id=campaign_id, agency_id=request.user.agency_id)
+    if c.status == Campaign.Status.SENT:
+        raise HttpError(409, "Campaign already sent.")
+    if not c.body.strip():
+        raise HttpError(422, "Campaign has no content — draft or write the body first.")
+
+    recipients = list(_recipient_qs(c.agency_id, c.recipient_filter)[:5000])
+    can_send = email_adapter_ready(c.agency_id)
+    prop = c.related_property if c.related_property_id else None
+    now = timezone.now()
+
+    msgs = [
+        Message(
+            agency_id=c.agency_id,
+            user=request.user if request.user.is_authenticated else None,
+            contact=contact,
+            related_property=prop,
+            campaign=c,
+            direction=Message.Direction.OUTBOUND,
+            channel=Message.Channel.EMAIL,
+            status=Message.Status.SENT if can_send else Message.Status.DRAFT,
+            subject=_merge(c.subject, contact, prop),
+            body=_merge(c.body, contact, prop),
+            to_address=contact.email,
+            from_address=request.user.email if request.user.is_authenticated else "",
+            sent_at=now if can_send else None,
+        )
+        for contact in recipients
     ]
+    Message.objects.bulk_create(msgs, batch_size=500)
+
+    c.recipient_count = len(recipients)
+    c.sent_count = len(recipients) if can_send else 0
+    c.status = Campaign.Status.SENT if can_send else Campaign.Status.DRAFT
+    c.sent_at = now if can_send else None
+    c.save(update_fields=["recipient_count", "sent_count", "status", "sent_at", "updated_at"])
+
+    return {
+        "ok": True,
+        "status": c.status,
+        "sent_count": c.sent_count,
+        "recipient_count": c.recipient_count,
+        "sent": can_send,
+        "reason": (
+            f"Sent to {c.recipient_count} recipients."
+            if can_send
+            else f"Prepared {c.recipient_count} tracked drafts — connect an email "
+            "provider in Integrations to actually send."
+        ),
+    }

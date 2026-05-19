@@ -227,3 +227,108 @@ export function useCreateSearchProfile(contactId: number) {
     },
   })
 }
+
+// ---------- A3 · Auto-responder --------------------------------------------
+
+export function useUpsertAutoResponderRule() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      intent: string
+      enabled: boolean
+      auto_send: boolean
+      template_id: number | null
+      tone: string
+    }) => (await api.put('/communications/autoresponder-rules', payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['communications', 'autoresponder-rules'] })
+      toast.success('Auto-responder rule saved')
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not save rule'),
+  })
+}
+
+export function useAutoDraftMessage() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      (await api.post<{ ok: boolean; drafted: boolean; draft_id: number | null; draft_body: string; reason: string }>(
+        `/communications/inbox/${id}/auto-draft`,
+      )).data,
+    onSuccess: (data, id) => {
+      qc.invalidateQueries({ queryKey: ['inbox'] })
+      qc.invalidateQueries({ queryKey: ['inbox', 'detail', id] })
+      if (data.drafted) toast.success(`AI draft ready — ${data.reason}`)
+      else toast.message(data.reason)
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not auto-draft'),
+  })
+}
+
+// ---------- A5 · Campaigns --------------------------------------------------
+
+export function useCreateCampaign() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: Record<string, any>) =>
+      (await api.post('/communications/campaigns', payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] })
+      toast.success('Campaign created')
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not create campaign'),
+  })
+}
+
+export function useUpdateCampaign() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, payload }: { id: number; payload: Record<string, any> }) =>
+      (await api.patch(`/communications/campaigns/${id}`, payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] })
+      toast.success('Campaign saved')
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not save campaign'),
+  })
+}
+
+export function useDraftCampaignContent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      (await api.post<{ subject: string; body: string; model: string; ai: boolean }>(
+        `/communications/campaigns/${id}/draft-content`,
+      )).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] })
+      toast.success('AI generated the campaign copy')
+    },
+    onError: (err: any) => {
+      const detail = err?.response?.data?.detail
+      if (err?.response?.status === 503) toast.error(detail || 'AI not configured')
+      else toast.error(detail || 'AI request failed')
+    },
+  })
+}
+
+export function useSendCampaign() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      (await api.post<{ ok: boolean; status: string; sent_count: number; recipient_count: number; sent: boolean; reason: string }>(
+        `/communications/campaigns/${id}/send`,
+      )).data,
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] })
+      if (data.sent) toast.success(data.reason)
+      else toast.message(data.reason)
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.detail || 'Could not send campaign'),
+  })
+}

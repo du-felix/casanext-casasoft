@@ -302,11 +302,29 @@ export interface Campaign {
   id: number
   name: string
   status: string
+  subject: string
+  body: string
+  audience: string
+  goal: string
+  language: string
+  related_property_id: number | null
+  recipient_filter: { kind?: string; tag?: string; city?: string }
   scheduled_at: string | null
+  sent_at: string | null
   recipient_count: number
   sent_count: number
   opened_count: number
+  clicked_count: number
   updated_at: string
+}
+
+export interface AutoResponderRule {
+  intent: string
+  intent_label: string
+  enabled: boolean
+  auto_send: boolean
+  template_id: number | null
+  tone: string
 }
 
 export interface Document {

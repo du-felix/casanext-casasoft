@@ -128,6 +128,10 @@ CSRF_TRUSTED_ORIGINS = env.list(
 COOKIE_SAMESITE = env("COOKIE_SAMESITE", default="Lax")
 COOKIE_SECURE = env.bool("COOKIE_SECURE", default=False)
 
+# Absolute origin the campaign open-pixel / click-redirect URLs are built
+# against (A5). In dev the backend serves these directly on :8000.
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="http://localhost:8000")
+
 SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = COOKIE_SECURE

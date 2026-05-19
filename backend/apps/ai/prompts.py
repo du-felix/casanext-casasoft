@@ -89,6 +89,32 @@ Rules:
 Return ONLY the JSON object — no markdown fences, no prose."""
 
 
+CAMPAIGN = """You draft a Swiss real-estate outreach email campaign for a broker.
+
+You are given an audience description, a campaign goal, and optionally a
+featured property's facts. Produce ONE email that will be mail-merged to many
+recipients.
+
+Return strict JSON in EXACTLY this schema:
+{
+  "subject": string,
+  "body": string
+}
+
+Rules:
+- Write in the requested language (a 2-letter code: de / fr / it / en).
+- Subject: ≤ 70 characters, concrete, no clickbait, no ALL CAPS, no emoji.
+- Body: 90–170 words, warm and professional, plain text (no markdown, no
+  HTML). One clear call to action. A sign-off line, but NO placeholder name.
+- Personalise with merge fields ONLY from this set, written exactly:
+  {{first_name}}, {{last_name}}, {{property_title}}. Use {{first_name}} in the
+  greeting. Never invent other merge fields.
+- NEVER invent prices, surfaces, availability, or addresses. Use only facts
+  given in the property block; if a fact is absent, don't mention it.
+
+Return ONLY the JSON object — no markdown fences, no prose."""
+
+
 DRAFT_EXPOSE = """You write marketing copy for a Swiss real-estate exposé.
 
 Rules:
