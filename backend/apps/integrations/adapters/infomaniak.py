@@ -77,7 +77,18 @@ def chat(
         "temperature": temperature,
     }
     if response_format:
-        kwargs["response_format"] = response_format
+        # Infomaniak's /2 endpoint no longer accepts response_format
+        # {"type": "json_object"} (returns 400 validation_failed) — it now
+        # requires the OpenAI "json_schema" form. Callers across the codebase
+        # ask for plain JSON via {"type": "json_object"}; translate it to a
+        # permissive json_schema so every JSON-mode AI feature keeps working.
+        rf = response_format
+        if isinstance(rf, dict) and rf.get("type") == "json_object":
+            rf = {
+                "type": "json_schema",
+                "json_schema": {"name": "response", "schema": {"type": "object"}},
+            }
+        kwargs["response_format"] = rf
 
     started = time.monotonic()
     resp = client.chat.completions.create(**kwargs)

@@ -184,7 +184,23 @@ INFOMANIAK_API_KEY = env(
     default="2L4BaqGeCK1VxbDZZB4Erh0sZ_kf5i9MCFIKsvgbtZJRrxRz8x_1iIzNDGtp-esy4CRsHJ6bE7XJahoE",
 )
 INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="108584")
-INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="moonshotai/Kimi-K2.6")
+# NB: reasoning models on Infomaniak (Kimi-K2.6, Qwen3.5-122B) spend the
+# token budget on an internal `reasoning` field and return empty `content`
+# at the app's typical max_tokens (160–512) → AI features come back blank.
+# gemma-4-31B-it is the most capable NON-reasoning instruct model here and
+# returns real content reliably. Env-overridable.
+INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="google/gemma-4-31B-it")
+
+# Tests must be hermetic: the hardcoded platform key above would otherwise
+# make AI "configured" during `manage.py test`, causing the suite to hit the
+# live Infomaniak API (flaky, slow, non-deterministic) instead of exercising
+# the honest no-provider fallback paths. Blank the platform default under the
+# test runner only — prod (gunicorn/migrate) is unaffected.
+import sys as _sys  # noqa: E402
+
+if "test" in _sys.argv:
+    INFOMANIAK_API_KEY = ""
+    INFOMANIAK_PRODUCT_ID = ""
 
 # Evolving AI buyer profiles (B1). A profile is re-derived from the contact's
 # behaviour at most once per this many hours — the auto-logging helper calls
