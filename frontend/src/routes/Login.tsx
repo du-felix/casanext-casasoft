@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Eye, EyeOff, Home } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -203,11 +203,7 @@ function Wordmark() {
 }
 
 function LogoMark() {
-  return (
-    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--ink)] text-[var(--paper)]">
-      <Home className="h-4 w-4" strokeWidth={2} />
-    </div>
-  )
+  return <img src="/favicon.svg" alt="Casanext" className="h-9 w-9" />
 }
 
 function FeatureGrid() {

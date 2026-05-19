@@ -18,7 +18,6 @@ import {
   Mailbox,
   Wand2,
   FileSignature,
-  Home,
   Plug,
   Bot,
   MessageSquare,
@@ -107,9 +106,7 @@ export function Sidebar({
             isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-5',
           )}
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--ink)] text-[var(--paper)]">
-            <Home className="h-4 w-4" />
-          </div>
+          <img src="/favicon.svg" alt="Casanext" className="h-8 w-8 shrink-0" />
           {!isCollapsed && (
             <div className="flex flex-col leading-none">
               <span className="text-base font-semibold tracking-[-0.02em]">Casanext</span>
