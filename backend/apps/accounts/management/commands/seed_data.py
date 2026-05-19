@@ -667,65 +667,175 @@ class Command(BaseCommand):
             )
 
         # ----- Unified Inbox (EmailMessage) -----
-        # 25 realistic threads — what the Inbox UI runs against until real
-        # IMAP / Gmail / M365 sync is wired.
-        inbox_subjects = {
-            "viewing": [
-                "Besichtigung — {prop}",
-                "Visit request: {prop}",
-                "Demande de visite — {prop}",
-                "Disponibile per visita?",
-            ],
-            "price": [
-                "Preisanfrage — {prop}",
-                "Is the price negotiable?",
-                "Question prix — {prop}",
-                "Margine sul prezzo?",
-            ],
-            "general": [
-                "Frage zu {prop}",
-                "Question about {prop}",
-                "Renseignements complémentaires",
-                "Quale piano?",
-            ],
+        # 25 hand-written, multilingual buyer/tenant inquiries (no lorem-ipsum).
+        # This is the data contract the Inbox UI reads until a real IMAP /
+        # Gmail / M365 adapter is wired — the adapter just persists matching rows.
+        inbox_content = {
+            "viewing": {
+                "de": [
+                    ("Besichtigung — {prop}",
+                     "Guten Tag\n\nIhr Inserat «{prop}» hat mich sehr angesprochen. Wäre eine "
+                     "Besichtigung diese oder nächste Woche möglich? Abends nach 18 Uhr oder am "
+                     "Samstag würde mir am besten passen.\n\nVielen Dank im Voraus für Ihre "
+                     "Rückmeldung.\n\nFreundliche Grüsse\n{sender}"),
+                    ("Visit request: {prop}",
+                     "Guten Tag\n\nWir suchen aktuell eine Wohnung und «{prop}» kommt für uns in "
+                     "Frage. Können wir einen Besichtigungstermin vereinbaren? Wir sind sehr "
+                     "flexibel.\n\nBesten Dank\n{sender}"),
+                ],
+                "fr": [
+                    ("Demande de visite — {prop}",
+                     "Bonjour,\n\nVotre annonce « {prop} » a retenu toute mon attention. "
+                     "Serait-il possible d'organiser une visite dans les prochains jours ? Je "
+                     "suis disponible en fin de journée ou le week-end.\n\nMerci d'avance pour "
+                     "votre retour.\n\nCordialement,\n{sender}"),
+                    ("Visite possible cette semaine ? — {prop}",
+                     "Bonjour,\n\nNous serions très intéressés par « {prop} ». Une visite "
+                     "serait-elle envisageable cette semaine ?\n\nBien à vous,\n{sender}"),
+                ],
+                "it": [
+                    ("Richiesta di visita — {prop}",
+                     "Buongiorno,\n\nho visto il vostro annuncio « {prop} » e sono molto "
+                     "interessato. Sarebbe possibile fissare una visita nei prossimi giorni? "
+                     "Sono disponibile la sera o nel fine settimana.\n\nGrazie mille e cordiali "
+                     "saluti,\n{sender}"),
+                    ("Disponibile per una visita? — {prop}",
+                     "Buongiorno,\n\nvorremmo visitare « {prop} ». Quando sarebbe possibile?\n\n"
+                     "Cordiali saluti,\n{sender}"),
+                ],
+                "en": [
+                    ("Viewing request: {prop}",
+                     "Hello,\n\nI came across your listing \"{prop}\" and would love to arrange "
+                     "a viewing. Could we schedule something this week? Evenings or the weekend "
+                     "work best for me.\n\nThank you,\n{sender}"),
+                    ("Can we see {prop}?",
+                     "Hi,\n\nWe're relocating to the area and \"{prop}\" looks ideal. Would a "
+                     "viewing be possible in the next few days?\n\nBest regards,\n{sender}"),
+                ],
+            },
+            "price": {
+                "de": [
+                    ("Preisanfrage — {prop}",
+                     "Guten Tag\n\nWir interessieren uns für «{prop}». Besteht beim Preis noch "
+                     "Verhandlungsspielraum? Zudem würde uns die Höhe der Nebenkosten "
+                     "interessieren.\n\nFreundliche Grüsse\n{sender}"),
+                ],
+                "fr": [
+                    ("Question prix — {prop}",
+                     "Bonjour,\n\n« {prop} » nous intéresse beaucoup. Le prix est-il négociable ? "
+                     "Pourriez-vous également m'indiquer le montant des charges ?\n\nMerci "
+                     "d'avance,\n{sender}"),
+                ],
+                "it": [
+                    ("Domanda sul prezzo — {prop}",
+                     "Buongiorno,\n\nsiamo interessati a « {prop} ». Il prezzo è trattabile? "
+                     "Potreste indicarmi anche le spese accessorie?\n\nGrazie,\n{sender}"),
+                ],
+                "en": [
+                    ("Is the price negotiable? — {prop}",
+                     "Hello,\n\nWe're seriously considering \"{prop}\". Is there any flexibility "
+                     "on the asking price, and could you share the monthly service charges?\n\n"
+                     "Thanks,\n{sender}"),
+                ],
+            },
+            "general": {
+                "de": [
+                    ("Frage zu {prop}",
+                     "Guten Tag\n\nIch habe eine Frage zu «{prop}»: Ist ein Parkplatz inbegriffen "
+                     "und ab wann wäre das Objekt verfügbar? Sind Haustiere erlaubt?\n\nVielen "
+                     "Dank\n{sender}"),
+                ],
+                "fr": [
+                    ("Renseignements — {prop}",
+                     "Bonjour,\n\nJ'aurais quelques questions concernant « {prop} » : une place "
+                     "de parc est-elle comprise et à partir de quand le bien est-il disponible ?"
+                     "\n\nMerci d'avance,\n{sender}"),
+                ],
+                "it": [
+                    ("Informazioni — {prop}",
+                     "Buongiorno,\n\navrei alcune domande su « {prop} »: è incluso un posto auto "
+                     "e da quando sarebbe disponibile?\n\nGrazie,\n{sender}"),
+                ],
+                "en": [
+                    ("Question about {prop}",
+                     "Hello,\n\nA couple of questions about \"{prop}\": is parking included, and "
+                     "what is the earliest available move-in date?\n\nBest,\n{sender}"),
+                ],
+            },
+            "urgent": {
+                "de": [
+                    ("Dringend — Entscheid bis Freitag «{prop}»",
+                     "Guten Tag\n\nWir müssen uns bis Ende Woche entscheiden und «{prop}» ist "
+                     "unser Favorit. Könnten Sie mich heute noch kurz zurückrufen? Es ist "
+                     "zeitkritisch.\n\nBesten Dank für die rasche Rückmeldung\n{sender}"),
+                ],
+                "fr": [
+                    ("Urgent — décision avant vendredi « {prop} »",
+                     "Bonjour,\n\nNous devons décider d'ici la fin de la semaine et « {prop} » "
+                     "est notre premier choix. Pourriez-vous me rappeler aujourd'hui ? C'est "
+                     "assez urgent.\n\nMerci beaucoup,\n{sender}"),
+                ],
+                "it": [
+                    ("Urgente — decisione entro venerdì « {prop} »",
+                     "Buongiorno,\n\ndobbiamo decidere entro fine settimana e « {prop} » è la "
+                     "nostra prima scelta. Potrebbe richiamarmi oggi? È piuttosto urgente.\n\n"
+                     "Grazie mille,\n{sender}"),
+                ],
+                "en": [
+                    ("Urgent — need a decision by Friday on {prop}",
+                     "Hello,\n\nWe have to decide by the end of the week and \"{prop}\" is our "
+                     "top choice. Could you call me back today? This is time-sensitive.\n\n"
+                     "Thank you,\n{sender}"),
+                ],
+            },
+        }
+        ai_summary_by_intent = {
+            "viewing": "Wants to book a viewing — proposes evening/weekend slots.",
+            "price": "Asking whether the price is negotiable and about service charges.",
+            "general": "General questions — parking, availability, pets.",
+            "urgent": "Time-critical — needs a callback/decision by end of week.",
+        }
+        prop_fallback = {
+            "de": "Ihr Inserat", "fr": "votre annonce",
+            "it": "il vostro annuncio", "en": "your listing",
         }
         portal_sources = ["immoscout24", "homegate", "newhome", "comparis", "website"]
-        intent_pool = ["viewing", "price", "general", "general", "viewing", "urgent"]
+        intent_pool = ["viewing", "viewing", "price", "general", "general", "urgent"]
         for i in range(25):
             contact = random.choice(contacts)
-            related = random.choice(properties) if random.random() < 0.75 else None
+            related = random.choice(properties) if random.random() < 0.85 else None
             intent = random.choice(intent_pool)
-            subj_pool = inbox_subjects.get(intent, inbox_subjects["general"])
-            subj = random.choice(subj_pool).format(
-                prop=related.title if related else "your listing"
-            )
+            lang = contact.language if contact.language in ("de", "fr", "it", "en") else "en"
+            subj_tpl, body_tpl = random.choice(inbox_content[intent][lang])
+            prop_name = related.title if related else prop_fallback[lang]
+            channel = random.choices(["email", "portal", "sms"], [0.65, 0.3, 0.05])[0]
+            body = body_tpl.format(prop=prop_name, sender=contact.display_name)
+            if channel == "sms":
+                body = {
+                    "de": f"Hallo, ist «{prop_name}» noch verfügbar? Bitte kurz zurückmelden. {contact.display_name}",
+                    "fr": f"Bonjour, « {prop_name} » est-il toujours disponible ? Merci. {contact.display_name}",
+                    "it": f"Buongiorno, « {prop_name} » è ancora disponibile? Grazie. {contact.display_name}",
+                    "en": f"Hi, is \"{prop_name}\" still available? Thanks, {contact.display_name}",
+                }[lang]
             received = timezone.now() - timedelta(
                 days=random.randint(0, 21), hours=random.randint(0, 23)
             )
             EmailMessage.objects.create(
                 agency=agency,
                 folder="inbox",
-                channel=random.choices(["email", "portal", "sms"], [0.65, 0.3, 0.05])[0],
+                channel=channel,
                 contact=contact,
                 related_property=related,
                 thread_id=f"seed-{i}-{contact.id}",
                 from_name=contact.display_name,
                 from_address=contact.email or f"contact{contact.id}@example.ch",
-                subject=subj,
-                body_text=fake.paragraph(nb_sentences=random.randint(2, 5)),
+                subject=subj_tpl.format(prop=prop_name),
+                body_text=body,
                 intent=intent,
-                ai_summary=random.choice(
-                    [
-                        "Interested in viewing — proposes evening slot.",
-                        "Asking about price flexibility and energy class.",
-                        "Wants more details about the surrounding area.",
-                        "Urgent — needs decision by end of week.",
-                        "",
-                    ]
-                ),
-                portal_source=random.choice(portal_sources) if random.random() < 0.4 else "",
+                ai_summary=ai_summary_by_intent[intent],
+                portal_source=random.choice(portal_sources) if channel == "portal" else "",
                 received_at=received,
-                read=random.random() < 0.5,
+                read=random.random() < 0.45,
                 starred=random.random() < 0.15,
             )
 
