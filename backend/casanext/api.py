@@ -8,6 +8,7 @@ from apps.agencies.api import router as agencies_router
 from apps.agencies.dashboard import router as dashboard_router
 from apps.agencies.exports import router as exports_router
 from apps.communications.api import router as communications_router
+from apps.communications.tracking import router as tracking_router
 from apps.contacts.api import router as contacts_router
 from apps.ai.api import router as ai_router
 from apps.acquisition.api import router as acquisition_router
@@ -56,3 +57,8 @@ api.add_router("/compliance", compliance_router, auth=django_auth)
 # on purpose: anonymous website visitors must reach it. Endpoint is throttled
 # per-IP and only ever reads one property + its agency (server-built context).
 api.add_router("/public", public_router)
+
+# TRACKING — unauthenticated email open/click tracking pixel + redirect.
+# Mounted WITHOUT auth so recipient email clients can load the pixel without
+# a session cookie. Rate-limited per-IP inside the handlers.
+api.add_router("/pt", tracking_router)

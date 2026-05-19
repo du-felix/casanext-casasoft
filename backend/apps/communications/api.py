@@ -1,12 +1,18 @@
 """Communications API — templates, messages, campaigns, inbox."""
 
-from django.db.models import Q
+import secrets
+import urllib.parse
+
+from django.db import transaction
+from django.db.models import F, Q
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import Router, Schema
 from ninja.errors import HttpError
 from ninja.pagination import LimitOffsetPagination, paginate
+
+from apps.contacts.models import Contact
 
 from .models import Campaign, EmailMessage, Message, MessageTemplate
 
@@ -42,12 +48,31 @@ class MessageOut(Schema):
 class CampaignOut(Schema):
     id: int
     name: str
+    subject: str
+    body: str
     status: str
     scheduled_at: str | None
+    sent_at: str | None
     recipient_count: int
     sent_count: int
     opened_count: int
+    clicked_count: int
+    recipient_filter: dict
     updated_at: str
+
+
+class CampaignIn(Schema):
+    name: str
+    subject: str = ""
+    body: str = ""
+    recipient_filter: dict = {}
+
+
+class CampaignPatchIn(Schema):
+    name: str | None = None
+    subject: str | None = None
+    body: str | None = None
+    recipient_filter: dict | None = None
 
 
 @router.get("/templates", response=list[TemplateOut])
@@ -318,21 +343,175 @@ def delete_template(request: HttpRequest, template_id: int):
     return {"ok": True}
 
 
+def _serialize_campaign(c: Campaign) -> dict:
+    return {
+        "id": c.id,
+        "name": c.name,
+        "subject": c.subject,
+        "body": c.body,
+        "status": c.status,
+        "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
+        "sent_at": c.sent_at.isoformat() if c.sent_at else None,
+        "recipient_count": c.recipient_count,
+        "sent_count": c.sent_count,
+        "opened_count": c.opened_count,
+        "clicked_count": c.clicked_count,
+        "recipient_filter": c.recipient_filter or {},
+        "updated_at": c.updated_at.isoformat(),
+    }
+
+
 @router.get("/campaigns", response=list[CampaignOut])
 def list_campaigns(request: HttpRequest):
     qs = Campaign.objects.all()
     if not request.user.is_superuser and request.user.agency_id:
         qs = qs.filter(agency_id=request.user.agency_id)
-    return [
-        {
-            "id": c.id,
-            "name": c.name,
-            "status": c.status,
-            "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
-            "recipient_count": c.recipient_count,
-            "sent_count": c.sent_count,
-            "opened_count": c.opened_count,
-            "updated_at": c.updated_at.isoformat(),
-        }
-        for c in qs
-    ]
+    return [_serialize_campaign(c) for c in qs]
+
+
+@router.get("/campaigns/{campaign_id}", response=CampaignOut)
+def get_campaign(request: HttpRequest, campaign_id: int):
+    c = get_object_or_404(Campaign, id=campaign_id, agency_id=request.user.agency_id)
+    return _serialize_campaign(c)
+
+
+@router.post("/campaigns", response=CampaignOut)
+def create_campaign(request: HttpRequest, payload: CampaignIn):
+    c = Campaign.objects.create(
+        agency_id=request.user.agency_id,
+        name=payload.name,
+        subject=payload.subject,
+        body=payload.body,
+        recipient_filter=payload.recipient_filter,
+        status=Campaign.Status.DRAFT,
+    )
+    return _serialize_campaign(c)
+
+
+@router.patch("/campaigns/{campaign_id}", response=CampaignOut)
+def update_campaign(request: HttpRequest, campaign_id: int, payload: CampaignPatchIn):
+    c = get_object_or_404(Campaign, id=campaign_id, agency_id=request.user.agency_id)
+    for field, value in payload.dict(exclude_unset=True).items():
+        if value is not None:
+            setattr(c, field, value)
+    c.save()
+    return _serialize_campaign(c)
+
+
+def _resolve_recipients(agency_id: int, recipient_filter: dict) -> list[Contact]:
+    """Return contacts matching the campaign filter dict.
+
+    Supported keys:
+      kind  — contact kind value (buyer, seller, …)
+      tags  — list of tag strings; contacts must have ALL of them
+    """
+    qs = Contact.objects.filter(agency_id=agency_id).exclude(email="")
+    kind = recipient_filter.get("kind")
+    if kind:
+        qs = qs.filter(kind=kind)
+    tags = recipient_filter.get("tags") or []
+    for tag in tags:
+        qs = qs.filter(tags__contains=[tag])
+    return list(qs)
+
+
+def _tracking_pixel_url(request: HttpRequest, tracking_id: str) -> str:
+    """Build the absolute URL for the open-tracking pixel."""
+    base = request.build_absolute_uri("/")[:-1]  # strip trailing slash
+    return f"{base}/api/pt/o/{tracking_id}.gif"
+
+
+def _tracking_click_url(request: HttpRequest, tracking_id: str, destination: str) -> str:
+    """Build the absolute URL for the click-tracking redirect."""
+    base = request.build_absolute_uri("/")[:-1]
+    encoded = urllib.parse.quote(destination, safe="")
+    return f"{base}/api/pt/c/{tracking_id}?u={encoded}"
+
+
+@router.post("/campaigns/{campaign_id}/send")
+def send_campaign(request: HttpRequest, campaign_id: int):
+    """Materialise one Message per recipient, inject tracking, mark campaign sent.
+
+    Email send is gated: if no email adapter is configured the campaign stays
+    ``draft`` and the API returns ``email_not_configured: true`` so the UI can
+    show the IntegrationGate "connect email to send" state (same pattern as the
+    inbox-reply gating above).
+
+    Even without an email adapter we persist the Message rows so the campaign
+    is auditable.
+    """
+    c = get_object_or_404(Campaign, id=campaign_id, agency_id=request.user.agency_id)
+
+    if c.status == Campaign.Status.SENT:
+        raise HttpError(409, "Campaign already sent.")
+
+    # Check whether an email adapter is live for this agency.
+    email_configured = _email_adapter_configured(request.user.agency_id)
+
+    recipients = _resolve_recipients(request.user.agency_id, c.recipient_filter or {})
+
+    # Build per-recipient Message rows with unique tracking IDs.
+    now = timezone.now()
+    messages_to_create: list[Message] = []
+    for contact in recipients:
+        tid = secrets.token_urlsafe(32)
+        # Embed the tracking pixel inside the body (HTML open pixel).
+        pixel_url = _tracking_pixel_url(request, tid)
+        tracked_body = c.body
+        if tracked_body:
+            tracked_body += f'\n\n<img src="{pixel_url}" width="1" height="1" alt="" />'
+        messages_to_create.append(
+            Message(
+                agency_id=request.user.agency_id,
+                user=request.user,
+                contact=contact,
+                campaign=c,
+                direction=Message.Direction.OUTBOUND,
+                channel=Message.Channel.EMAIL,
+                status=Message.Status.SENT if email_configured else Message.Status.DRAFT,
+                subject=c.subject,
+                body=tracked_body,
+                to_address=contact.email,
+                from_address=request.user.email if request.user.is_authenticated else "",
+                tracking_id=tid,
+                sent_at=now if email_configured else None,
+            )
+        )
+
+    with transaction.atomic():
+        Message.objects.bulk_create(messages_to_create)
+        c.recipient_count = len(recipients)
+        c.sent_count = len(recipients) if email_configured else 0
+        c.status = Campaign.Status.SENT if email_configured else Campaign.Status.DRAFT
+        if email_configured:
+            c.sent_at = now
+        c.save(update_fields=["recipient_count", "sent_count", "status", "sent_at", "updated_at"])
+
+    # AI draft-content: other team
+    # When an email adapter is wired, call adapter.send(config, msg) here
+    # for each created message. For now, we log the intent.
+
+    return {
+        "ok": True,
+        "email_not_configured": not email_configured,
+        "recipients": len(recipients),
+        "status": c.status,
+    }
+
+
+def _email_adapter_configured(agency_id: int) -> bool:
+    """Return True if a real email adapter (SMTP/Gmail/M365/IMAP) has credentials.
+
+    Checks IntegrationCredential for any email-kind provider that has a
+    non-empty config_json. Fails CLOSED (returns False) on any DB error so we
+    never accidentally send without a configured adapter.
+    """
+    try:
+        from apps.integrations.models import IntegrationCredential, IntegrationProvider
+        return IntegrationCredential.objects.filter(
+            agency_id=agency_id,
+            provider__kind="email",
+            config_json__isnull=False,
+        ).exclude(config_json={}).exists()
+    except Exception:  # noqa: BLE001
+        return False

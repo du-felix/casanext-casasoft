@@ -227,3 +227,60 @@ export function useCreateSearchProfile(contactId: number) {
     },
   })
 }
+
+// ---------- Campaign mutations -----------------------------------------------
+
+export function useCreateCampaign() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { name: string; subject: string; body: string; recipient_filter: Record<string, any> }) => {
+      const res = await api.post('/communications/campaigns', payload)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] })
+      toast.success('Campaign created')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not create campaign.')
+    },
+  })
+}
+
+export function useUpdateCampaign() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: { id: number; name?: string; subject?: string; body?: string; recipient_filter?: Record<string, any> }) => {
+      const res = await api.patch(`/communications/campaigns/${id}`, payload)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] })
+      toast.success('Campaign saved')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not save campaign.')
+    },
+  })
+}
+
+export function useSendCampaign() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await api.post(`/communications/campaigns/${id}/send`)
+      return res.data as { ok: boolean; email_not_configured: boolean; recipients: number; status: string }
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] })
+      if (data.email_not_configured) {
+        toast.info(`Campaign saved as draft — connect an email integration to send to ${data.recipients} recipients.`)
+      } else {
+        toast.success(`Campaign sent to ${data.recipients} recipients`)
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not send campaign.')
+    },
+  })
+}

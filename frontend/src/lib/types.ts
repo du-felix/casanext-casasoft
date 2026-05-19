@@ -301,11 +301,16 @@ export interface Message {
 export interface Campaign {
   id: number
   name: string
+  subject: string
+  body: string
   status: string
   scheduled_at: string | null
+  sent_at: string | null
   recipient_count: number
   sent_count: number
   opened_count: number
+  clicked_count: number
+  recipient_filter: { kind?: string; tags?: string[] }
   updated_at: string
 }
 
