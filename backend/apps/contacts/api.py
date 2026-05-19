@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 from ninja.pagination import LimitOffsetPagination, paginate
 
-from .models import Contact, ContactActivity, SearchProfile
+from .models import BuyerProfile, Contact, ContactActivity, SearchProfile
 
 router = Router(tags=["contacts"])
 
@@ -315,20 +315,151 @@ class ActivityIn(Schema):
 
 @router.post("/{contact_id}/activities", response=ActivityOut)
 def create_activity(request: HttpRequest, contact_id: int, payload: ActivityIn):
-    from django.utils import timezone as tz
+    from .activity import log
 
-    c = get_object_or_404(Contact, pk=contact_id)
-    occurred_at = payload.occurred_at or tz.now().isoformat()
-    activity = ContactActivity.objects.create(
-        contact=c,
-        user=request.user,
-        kind=payload.kind,
-        title=payload.title,
+    get_object_or_404(Contact, pk=contact_id)
+    # Route through the centralized A2 helper — it also triggers the
+    # debounced B1 buyer-profile refresh.
+    activity = log(
+        contact_id,
+        payload.kind,
+        payload.title,
         body=payload.body,
-        related_property_id=payload.related_property_id,
-        occurred_at=occurred_at,
+        related_property=payload.related_property_id,
+        occurred_at=payload.occurred_at or None,
+        user=request.user,
     )
     return _activity_dict(activity)
+
+
+class BuyerProfileOut(Schema):
+    contact_id: int
+    summary: str
+    signals_json: dict
+    budget_estimate: Decimal | None
+    confidence: float
+    refreshed_at: str | None
+    updated_at: str
+    configured: bool  # whether an AI provider exists for this agency
+
+
+@router.get("/{contact_id}/buyer-profile", response=BuyerProfileOut)
+def get_buyer_profile(request: HttpRequest, contact_id: int, refresh: bool = False):
+    """Return the evolving AI buyer profile, refreshing on demand.
+
+    `?refresh=true` forces a re-derive (otherwise it's the debounced one the
+    activity stream maintains). Always 200 — `summary` is "" until enough
+    signal exists, `configured=false` when no AI provider is set up.
+    """
+    from apps.ai.services import resolve_client
+
+    from .buyer_profile import refresh as do_refresh
+
+    c = get_object_or_404(Contact, pk=contact_id)
+    profile = BuyerProfile.objects.filter(contact=c).first()
+    if refresh or profile is None:
+        profile = do_refresh(c, force=refresh) or profile
+
+    configured = resolve_client(c.agency_id) is not None
+    if profile is None:
+        return {
+            "contact_id": c.id,
+            "summary": "",
+            "signals_json": {},
+            "budget_estimate": None,
+            "confidence": 0.0,
+            "refreshed_at": None,
+            "updated_at": c.updated_at.isoformat(),
+            "configured": configured,
+        }
+    return {
+        "contact_id": c.id,
+        "summary": profile.summary,
+        "signals_json": profile.signals_json or {},
+        "budget_estimate": profile.budget_estimate,
+        "confidence": profile.confidence,
+        "refreshed_at": profile.refreshed_at.isoformat() if profile.refreshed_at else None,
+        "updated_at": profile.updated_at.isoformat(),
+        "configured": configured,
+    }
+
+
+class ConversationMessageOut(Schema):
+    id: int
+    folder: str
+    direction: str  # inbound | outbound (derived from folder)
+    subject: str
+    preview: str
+    from_name: str
+    from_address: str
+    intent: str
+    thread_id: str
+    received_at: str
+    read: bool
+
+
+class ConversationGroupOut(Schema):
+    property_id: int | None
+    property_title: str
+    property_reference: str
+    message_count: int
+    last_received_at: str
+    messages: list[ConversationMessageOut]
+
+
+@router.get("/{contact_id}/conversations", response=list[ConversationGroupOut])
+def get_conversations(request: HttpRequest, contact_id: int):
+    """B2 — every email linked to this contact, grouped by listing.
+
+    Surfaces "this buyer asked about 3 listings" — the cross-listing view
+    Nestermind auto-threads. Read-only over `communications.EmailMessage`
+    (FK already exists; no model changes).
+    """
+    from apps.communications.models import EmailMessage
+
+    c = get_object_or_404(Contact, pk=contact_id)
+    msgs = (
+        EmailMessage.objects.filter(contact=c, agency_id=c.agency_id)
+        .select_related("related_property")
+        .order_by("-received_at")
+    )
+
+    groups: dict[int | None, dict] = {}
+    for m in msgs:
+        key = m.related_property_id
+        if key not in groups:
+            prop = m.related_property if m.related_property_id else None
+            groups[key] = {
+                "property_id": key,
+                "property_title": prop.title if prop else "Unassigned",
+                "property_reference": getattr(prop, "reference", "") if prop else "",
+                "message_count": 0,
+                "last_received_at": m.received_at.isoformat(),
+                "messages": [],
+            }
+        g = groups[key]
+        g["message_count"] += 1
+        g["messages"].append(
+            {
+                "id": m.id,
+                "folder": m.folder,
+                "direction": "outbound" if m.folder == "sent" else "inbound",
+                "subject": m.subject,
+                "preview": (m.body_text or "")[:160].replace("\n", " "),
+                "from_name": m.from_name,
+                "from_address": m.from_address,
+                "intent": m.intent,
+                "thread_id": m.thread_id,
+                "received_at": m.received_at.isoformat(),
+                "read": m.read,
+            }
+        )
+
+    out = list(groups.values())
+    # Listings with the most recent activity first; unassigned last.
+    out.sort(key=lambda g: (g["property_id"] is None, g["last_received_at"]), reverse=False)
+    out.sort(key=lambda g: g["last_received_at"], reverse=True)
+    return out
 
 
 def _contact_list_dict(c: Contact) -> dict:

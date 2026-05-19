@@ -142,6 +142,25 @@ export function UnifiedInbox() {
   const items = listQ.data || []
   const active = detailQ.data
 
+  // B1: the sender's evolving buyer profile — the broker-relevant context to
+  // read before replying. Replaces the seeded per-message ai_summary when a
+  // linked contact has one.
+  const buyerProfileQ = useQuery({
+    queryKey: ['buyer-profile', active?.contact_id],
+    queryFn: async () => {
+      const res = await api.get<{
+        summary: string
+        confidence: number
+        budget_estimate: string | null
+        signals_json: { intent?: string; budget_flex?: string }
+        configured: boolean
+      }>(`/contacts/${active!.contact_id}/buyer-profile`)
+      return res.data
+    },
+    enabled: !!active?.contact_id,
+  })
+  const buyerProfile = buyerProfileQ.data
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -317,17 +336,50 @@ export function UnifiedInbox() {
                 </div>
               </div>
 
-              {active.ai_summary && (
+              {buyerProfile?.summary ? (
                 <div className="border-b bg-[var(--clay-soft)] px-4 py-3">
                   <div className="flex items-start gap-2">
                     <Sparkles className="mt-0.5 h-3.5 w-3.5 text-[var(--clay)]" />
                     <div className="flex-1">
-                      <div className="text-xs font-medium text-[var(--clay)]">AI · Intent summary</div>
-                      <p className="mt-1 text-xs text-foreground/85">{active.ai_summary}</p>
+                      <div className="flex items-center gap-2">
+                        <div className="text-xs font-medium text-[var(--clay)]">
+                          AI · Buyer profile
+                        </div>
+                        {buyerProfile.signals_json?.intent && (
+                          <span className="rounded-sm bg-[var(--clay)]/10 px-1.5 py-0.5 text-[10px] font-medium capitalize text-[var(--clay)]">
+                            {buyerProfile.signals_json.intent}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs text-foreground/85">
+                        {buyerProfile.summary}
+                      </p>
+                      {buyerProfile.budget_estimate && (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          Inferred budget ~CHF{' '}
+                          {Number(buyerProfile.budget_estimate).toLocaleString('de-CH')}
+                          {buyerProfile.signals_json?.budget_flex
+                            ? ` · ${buyerProfile.signals_json.budget_flex}`
+                            : ''}
+                        </p>
+                      )}
                     </div>
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                   </div>
                 </div>
+              ) : (
+                active.ai_summary && (
+                  <div className="border-b bg-[var(--clay-soft)] px-4 py-3">
+                    <div className="flex items-start gap-2">
+                      <Sparkles className="mt-0.5 h-3.5 w-3.5 text-[var(--clay)]" />
+                      <div className="flex-1">
+                        <div className="text-xs font-medium text-[var(--clay)]">AI · Intent summary</div>
+                        <p className="mt-1 text-xs text-foreground/85">{active.ai_summary}</p>
+                      </div>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                    </div>
+                  </div>
+                )
               )}
 
               <div className="flex-1 overflow-y-auto p-6">
