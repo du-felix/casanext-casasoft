@@ -28,6 +28,11 @@ import { UnifiedInbox } from '@/routes/UnifiedInbox'
 import { SmartListing } from '@/routes/SmartListing'
 import { Mandates } from '@/routes/Mandates'
 import { Integrations } from '@/routes/Integrations'
+import { Copilot } from '@/routes/Copilot'
+import { Acquisition } from '@/routes/Acquisition'
+import { Compliance } from '@/routes/Compliance'
+import { Insights } from '@/routes/Insights'
+import { Concierge } from '@/routes/Concierge'
 import { NotFound } from '@/routes/NotFound'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -213,6 +218,37 @@ const integrationsRoute = createRoute({
   component: Integrations,
 })
 
+// Phase F — AI differentiation / moat
+const copilotRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/copilot',
+  component: Copilot,
+})
+
+const acquisitionRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/acquisition',
+  component: Acquisition,
+})
+
+const complianceRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/compliance',
+  component: Compliance,
+})
+
+const insightsRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/insights',
+  component: Insights,
+})
+
+const conciergeRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/concierge',
+  component: Concierge,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -243,6 +279,11 @@ export const routeTree = rootRoute.addChildren([
     reportsRoute,
     settingsRoute,
     settingsTabRoute,
+    copilotRoute,
+    acquisitionRoute,
+    complianceRoute,
+    insightsRoute,
+    conciergeRoute,
   ]),
   indexRoute,
   notFoundRoute,

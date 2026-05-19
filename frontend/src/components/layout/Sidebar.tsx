@@ -20,6 +20,11 @@ import {
   FileSignature,
   Home,
   Plug,
+  Bot,
+  MessageSquare,
+  TrendingUp,
+  ShieldCheck,
+  LineChart,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSidebarCollapsed } from '@/lib/sidebar-state'
@@ -33,6 +38,8 @@ export const NAV_SECTIONS = [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/inbox', label: 'Inbox', icon: Mailbox },
       { to: '/ai', label: 'AI tools', icon: Sparkles },
+      { to: '/copilot', label: 'Copilot', icon: Bot },
+      { to: '/concierge', label: 'Concierge', icon: MessageSquare },
     ],
   },
   {
@@ -49,6 +56,7 @@ export const NAV_SECTIONS = [
       { to: '/contacts', label: 'People', icon: Users },
       { to: '/leads', label: 'Pipeline', icon: Target },
       { to: '/matching', label: 'Matching', icon: Search },
+      { to: '/acquisition', label: 'Acquisition', icon: TrendingUp },
     ],
   },
   {
@@ -65,6 +73,8 @@ export const NAV_SECTIONS = [
     label: 'Admin',
     items: [
       { to: '/integrations', label: 'Integrations', icon: Plug },
+      { to: '/compliance', label: 'Compliance', icon: ShieldCheck },
+      { to: '/insights', label: 'Insights', icon: LineChart },
       { to: '/reports', label: 'Reports', icon: BarChart3 },
       { to: '/settings', label: 'Settings', icon: SettingsIcon },
     ],

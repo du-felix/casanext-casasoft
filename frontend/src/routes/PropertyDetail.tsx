@@ -15,6 +15,9 @@ import {
   Globe,
   CheckCircle2,
   AlertCircle,
+  Gauge,
+  RefreshCw,
+  Sparkles,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -28,6 +31,7 @@ import type { PropertyDetail as P } from '@/lib/types'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, PROPERTY_TYPE_LABEL, OFFER_TYPE_LABEL } from '@/lib/labels'
 import { useQuickCreate } from '@/components/QuickCreate'
+import { useCma, useComputeCma } from '@/lib/intelligence'
 
 export function PropertyDetail() {
   const { id } = useParams({ from: '/app/properties/$id' })
@@ -172,6 +176,7 @@ export function PropertyDetail() {
             <TabsList>
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="features">Features</TabsTrigger>
+              <TabsTrigger value="valuation">Valuation (CMA)</TabsTrigger>
               <TabsTrigger value="floorplans">Floor plans</TabsTrigger>
               <TabsTrigger value="documents">Documents</TabsTrigger>
               <TabsTrigger value="leads">Leads</TabsTrigger>
@@ -247,6 +252,10 @@ export function PropertyDetail() {
                   </div>
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="valuation">
+              <CmaPanel propertyId={id} currency={p.currency} />
             </TabsContent>
 
             <TabsContent value="floorplans">
@@ -395,5 +404,133 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-sm">{value}</div>
     </div>
+  )
+}
+
+function CmaPanel({ propertyId, currency }: { propertyId: string; currency?: string }) {
+  const cma = useCma(propertyId)
+  const compute = useComputeCma(propertyId)
+
+  // GET 404 = no report yet (any non-pending error → treat as "not computed").
+  const notComputed = cma.isError && !cma.data
+  const data = cma.data
+  const pct = data ? Math.round(data.confidence * 100) : 0
+  const thin = data ? data.comparable_count < 5 : false
+  const confidenceLabel = data
+    ? thin
+      ? `Low confidence — only ${data.comparable_count} comparable${data.comparable_count === 1 ? '' : 's'} found`
+      : `Based on ${data.comparable_count} comparables`
+    : ''
+  const busy = compute.isPending
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-start justify-between gap-3">
+        <div>
+          <CardTitle className="flex items-center gap-2">
+            <Gauge className="h-4 w-4" /> Comparative Market Analysis
+          </CardTitle>
+          <CardDescription>
+            Numeric estimate is computed deterministically from your comparable
+            listings. The narrative is AI-generated when available.
+          </CardDescription>
+        </div>
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={() => compute.mutate()}
+          className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+        >
+          <RefreshCw className={`mr-2 h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+          {data ? 'Refresh CMA' : 'Compute CMA'}
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {cma.isLoading && !notComputed && (
+          <div className="space-y-3">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+        )}
+
+        {!cma.isLoading && notComputed && !data && (
+          <div className="rounded-lg border border-dashed py-10 text-center">
+            <Gauge className="mx-auto h-8 w-8 text-muted-foreground" />
+            <p className="mt-3 text-sm font-medium">No valuation computed yet</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Run a CMA to estimate this property against comparable listings.
+            </p>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => compute.mutate()}
+              className="mt-4 bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+              Compute CMA
+            </Button>
+          </div>
+        )}
+
+        {data && (
+          <>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="rounded-lg border p-4">
+                <div className="text-xs text-muted-foreground">Low</div>
+                <div className="mt-1 text-lg font-semibold tabular-nums">
+                  {formatCurrency(data.low, currency)}
+                </div>
+              </div>
+              <div className="rounded-lg border bg-[var(--clay-soft)] p-4">
+                <div className="text-xs text-muted-foreground">Mid estimate</div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">
+                  {formatCurrency(data.mid, currency)}
+                </div>
+              </div>
+              <div className="rounded-lg border p-4">
+                <div className="text-xs text-muted-foreground">High</div>
+                <div className="mt-1 text-lg font-semibold tabular-nums">
+                  {formatCurrency(data.high, currency)}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-sm">
+                <span className="font-medium">Confidence</span>
+                <span className="tabular-nums text-muted-foreground">{pct}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={`h-full rounded-full ${thin ? 'bg-amber-500' : 'bg-[var(--clay)]'}`}
+                  style={{ width: `${Math.max(4, Math.min(100, pct))}%` }}
+                />
+              </div>
+              <p className={`mt-1 text-xs ${thin ? 'text-amber-600 dark:text-amber-500' : 'text-muted-foreground'}`}>
+                {confidenceLabel}
+              </p>
+            </div>
+
+            <Separator />
+
+            <div>
+              <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+                <Sparkles className="h-4 w-4" /> Narrative
+              </div>
+              {data.narrative ? (
+                <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+                  {data.narrative}
+                </p>
+              ) : (
+                <p className="text-sm italic text-muted-foreground">
+                  AI narrative unavailable — the numeric estimate above is derived
+                  directly from your comparables.
+                </p>
+              )}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }
