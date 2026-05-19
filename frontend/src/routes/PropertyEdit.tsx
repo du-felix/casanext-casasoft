@@ -13,6 +13,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { api } from '@/lib/api'
 import type { PropertyDetail } from '@/lib/types'
 
+interface ProjectOption {
+  id: number
+  name: string
+  slug: string
+}
+
 export function PropertyEdit() {
   const { id } = useParams({ from: '/app/properties/$id/edit' })
   const navigate = useNavigate()
@@ -21,6 +27,11 @@ export function PropertyEdit() {
   const q = useQuery({
     queryKey: ['properties', id],
     queryFn: async () => (await api.get<PropertyDetail>(`/properties/${id}`)).data,
+  })
+
+  const projectsQ = useQuery({
+    queryKey: ['projects-options'],
+    queryFn: async () => (await api.get<ProjectOption[]>('/projects/')).data,
   })
 
   const [form, setForm] = useState<Record<string, any>>({})
@@ -39,6 +50,10 @@ export function PropertyEdit() {
       rooms: q.data.rooms ?? '',
       living_surface: q.data.living_surface ?? '',
       description: q.data.description || '',
+      project_id: (q.data as any).project_id ?? '',
+      youtube_url: (q.data as any).youtube_url ?? '',
+      tour_3d_url: (q.data as any).tour_3d_url ?? '',
+      matterport_url: (q.data as any).matterport_url ?? '',
     })
   }, [q.data])
 
@@ -88,6 +103,8 @@ export function PropertyEdit() {
           else if (payload.rooms != null) payload.rooms = Number(payload.rooms)
           if (payload.living_surface === '') delete payload.living_surface
           else if (payload.living_surface != null) payload.living_surface = Number(payload.living_surface)
+          if (payload.project_id === '' || payload.project_id === 'none') delete payload.project_id
+          else if (payload.project_id) payload.project_id = Number(payload.project_id)
           save.mutate(payload)
         }}
         className="space-y-5"
@@ -197,6 +214,65 @@ export function PropertyEdit() {
               onChange={(e) => update('description', e.target.value)}
               placeholder="Multi-language descriptions can be edited per locale on the detail page (coming next pass)."
             />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Project</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Select
+              value={form.project_id ? String(form.project_id) : 'none'}
+              onValueChange={(v) => update('project_id', v === 'none' ? '' : v)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="No project" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">— No project —</SelectItem>
+                {(projectsQ.data ?? []).map((proj) => (
+                  <SelectItem key={proj.id} value={String(proj.id)}>
+                    {proj.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>External links</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label>YouTube video URL</Label>
+              <Input
+                type="url"
+                value={form.youtube_url || ''}
+                onChange={(e) => update('youtube_url', e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=..."
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>360° tour URL</Label>
+              <Input
+                type="url"
+                value={form.tour_3d_url || ''}
+                onChange={(e) => update('tour_3d_url', e.target.value)}
+                placeholder="https://tour.example.ch/..."
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Matterport URL</Label>
+              <Input
+                type="url"
+                value={form.matterport_url || ''}
+                onChange={(e) => update('matterport_url', e.target.value)}
+                placeholder="https://my.matterport.com/show/?m=..."
+              />
+            </div>
           </CardContent>
         </Card>
 

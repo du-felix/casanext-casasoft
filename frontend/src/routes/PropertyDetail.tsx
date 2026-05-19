@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useState, useMemo } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -15,6 +16,14 @@ import {
   Globe,
   CheckCircle2,
   AlertCircle,
+  Train,
+  School,
+  ShoppingCart,
+  ExternalLink,
+  StickyNote,
+  Plus,
+  Trash2,
+  Calculator,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -23,21 +32,172 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api'
 import type { PropertyDetail as P } from '@/lib/types'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, PROPERTY_TYPE_LABEL, OFFER_TYPE_LABEL } from '@/lib/labels'
 import { useQuickCreate } from '@/components/QuickCreate'
 
+// ── Affordability calculator ────────────────────────────────────────────────
+
+function AffordabilityCalc({ price }: { price: number | null }) {
+  const [income, setIncome] = useState('')
+  const [equity, setEquity] = useState('')
+
+  const result = useMemo(() => {
+    if (!price) return null
+    const priceN = price
+    const equityN = equity ? Number(equity) : priceN * 0.2
+    const loanAmount = priceN - equityN
+    const minEquity = priceN * 0.2
+    const equityOk = equityN >= minEquity
+
+    // Swiss Tragbarkeit: (imputed interest 5% + amortisation ~1% + maintenance 1%) / price
+    const imputedRate = 0.05
+    const maintenance = 0.01
+    const amortisation = 0.01
+    const annualCost = loanAmount * imputedRate + priceN * maintenance + loanAmount * amortisation
+    const monthlyBurden = annualCost / 12
+
+    const incomeN = income ? Number(income) : null
+    const affordableAt = annualCost / 0.33  // min annual income for ≤33% rule
+    const burdenPct = incomeN ? (annualCost / incomeN) * 100 : null
+    const affordable = burdenPct !== null ? burdenPct <= 33 : null
+
+    return {
+      loanAmount,
+      equityOk,
+      equityPct: (equityN / priceN) * 100,
+      monthlyBurden,
+      burdenPct,
+      affordable,
+      affordableAt,
+    }
+  }, [price, income, equity])
+
+  if (!price) return <p className="text-sm text-muted-foreground">No price set.</p>
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label className="text-xs">Equity (CHF)</Label>
+          <Input
+            type="number"
+            placeholder={`${Math.round(price * 0.2).toLocaleString()} (20%)`}
+            value={equity}
+            onChange={(e) => setEquity(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label className="text-xs">Annual gross income (CHF)</Label>
+          <Input
+            type="number"
+            placeholder="e.g. 120000"
+            value={income}
+            onChange={(e) => setIncome(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {result && (
+        <div className="rounded-lg border bg-muted/30 p-4 space-y-3 text-sm">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <div className="text-xs text-muted-foreground">Loan amount</div>
+              <div className="font-semibold tabular-nums">{formatCurrency(result.loanAmount)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Equity</div>
+              <div className={`font-semibold tabular-nums ${result.equityOk ? 'text-emerald-600' : 'text-red-500'}`}>
+                {result.equityPct.toFixed(1)}% {!result.equityOk && '(min. 20%)'}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Est. monthly burden</div>
+              <div className="font-semibold tabular-nums">{formatCurrency(result.monthlyBurden)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Income burden</div>
+              <div className={`font-semibold tabular-nums ${
+                result.affordable === true ? 'text-emerald-600' :
+                result.affordable === false ? 'text-red-500' : ''
+              }`}>
+                {result.burdenPct !== null ? `${result.burdenPct.toFixed(1)}%` : '—'}
+                {result.affordable === false && ' (> 33%)'}
+              </div>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Tragbarkeit: 5% imputed rate · 1% maintenance · 1% amortisation · max 33% of gross income.
+            Min. income required: {formatCurrency(result.affordableAt)}/yr.
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Note card ────────────────────────────────────────────────────────────────
+
+const NOTE_COLORS: Record<string, string> = {
+  yellow: 'bg-yellow-50 border-yellow-200 dark:bg-yellow-950/40 dark:border-yellow-900',
+  blue: 'bg-blue-50 border-blue-200 dark:bg-blue-950/40 dark:border-blue-900',
+  green: 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900',
+  pink: 'bg-pink-50 border-pink-200 dark:bg-pink-950/40 dark:border-pink-900',
+  orange: 'bg-orange-50 border-orange-200 dark:bg-orange-950/40 dark:border-orange-900',
+}
+
+interface PropertyNote {
+  id: number
+  body: string
+  color: string
+  author_id: number | null
+  author_name: string | null
+  created_at: string
+}
+
 export function PropertyDetail() {
   const { id } = useParams({ from: '/app/properties/$id' })
   const openQuickCreate = useQuickCreate((s) => s.open)
+  const qc = useQueryClient()
+  const [newNote, setNewNote] = useState('')
+  const [newNoteColor, setNewNoteColor] = useState('yellow')
 
   const query = useQuery({
     queryKey: ['property', id],
     queryFn: async () => {
       const res = await api.get<P>(`/properties/${id}`)
       return res.data
+    },
+  })
+
+  const notesQ = useQuery({
+    queryKey: ['property-notes', id],
+    queryFn: async () => (await api.get<PropertyNote[]>(`/properties/${id}/notes`)).data,
+  })
+
+  const addNote = useMutation({
+    mutationFn: async (payload: { body: string; color: string }) =>
+      (await api.post(`/properties/${id}/notes`, payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['property-notes', id] })
+      setNewNote('')
+      toast.success('Note added')
+    },
+    onError: () => toast.error('Could not add note'),
+  })
+
+  const deleteNote = useMutation({
+    mutationFn: async (noteId: number) =>
+      (await api.delete(`/properties/${id}/notes/${noteId}`)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['property-notes', id] })
+      toast.success('Note deleted')
     },
   })
 
@@ -169,13 +329,15 @@ export function PropertyDetail() {
           </Card>
 
           <Tabs defaultValue="overview">
-            <TabsList>
+            <TabsList className="flex-wrap h-auto gap-1">
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="features">Features</TabsTrigger>
+              <TabsTrigger value="affordability">Affordability</TabsTrigger>
               <TabsTrigger value="floorplans">Floor plans</TabsTrigger>
               <TabsTrigger value="documents">Documents</TabsTrigger>
               <TabsTrigger value="leads">Leads</TabsTrigger>
               <TabsTrigger value="viewings">Viewings</TabsTrigger>
+              <TabsTrigger value="notes">Notes</TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview" className="space-y-4">
@@ -286,6 +448,108 @@ export function PropertyDetail() {
                 </CardContent>
               </Card>
             </TabsContent>
+
+            <TabsContent value="affordability">
+              <Card>
+                <CardHeader>
+                  <CardTitle>
+                    <span className="flex items-center gap-2">
+                      <Calculator className="h-4 w-4" /> Swiss Affordability (Tragbarkeit)
+                    </span>
+                  </CardTitle>
+                  <CardDescription>
+                    Check if this property is financeable under Swiss bank guidelines
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <AffordabilityCalc price={p.price ? Number(p.price) : null} />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="notes">
+              <div className="space-y-4">
+                {/* Add note form */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle>
+                      <span className="flex items-center gap-2">
+                        <StickyNote className="h-4 w-4" /> Internal notes
+                      </span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="flex gap-2">
+                      <Textarea
+                        rows={2}
+                        placeholder="Add a note…"
+                        value={newNote}
+                        onChange={(e) => setNewNote(e.target.value)}
+                        className="flex-1"
+                      />
+                      <div className="flex flex-col gap-2">
+                        <Select value={newNoteColor} onValueChange={setNewNoteColor}>
+                          <SelectTrigger className="w-28">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.keys(NOTE_COLORS).map((c) => (
+                              <SelectItem key={c} value={c} className="capitalize">{c}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          size="sm"
+                          disabled={!newNote.trim() || addNote.isPending}
+                          onClick={() => addNote.mutate({ body: newNote, color: newNoteColor })}
+                          className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Notes grid */}
+                {notesQ.isLoading ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    <Skeleton className="h-24 rounded-lg" />
+                    <Skeleton className="h-24 rounded-lg" />
+                  </div>
+                ) : notesQ.data?.length === 0 ? (
+                  <Card>
+                    <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                      No notes yet.
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {notesQ.data!.map((note) => (
+                      <div
+                        key={note.id}
+                        className={`group relative rounded-lg border p-4 ${NOTE_COLORS[note.color] ?? ''}`}
+                      >
+                        <p className="whitespace-pre-wrap text-sm">{note.body}</p>
+                        <div className="mt-2 flex items-center justify-between">
+                          <span className="text-xs text-muted-foreground">
+                            {note.author_name ?? 'Unknown'} · {formatDate(note.created_at, { dateStyle: 'short' })}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100"
+                            onClick={() => deleteNote.mutate(note.id)}
+                          >
+                            <Trash2 className="h-3 w-3 text-destructive" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </TabsContent>
           </Tabs>
         </div>
 
@@ -347,6 +611,78 @@ export function PropertyDetail() {
               <Field label="Published at" value={formatDate(p.published_at)} />
             </CardContent>
           </Card>
+
+          {/* POI / Distances */}
+          {(() => {
+            const poi = (p as any).poi_json as Record<string, { name: string; distance_m: number }> | undefined
+            const hasPoi = poi && Object.keys(poi).length > 0
+            const poiItems = [
+              { key: 'station', icon: Train, label: 'Station' },
+              { key: 'school', icon: School, label: 'School' },
+              { key: 'supermarket', icon: ShoppingCart, label: 'Supermarket' },
+            ]
+            return hasPoi ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Nearby</CardTitle>
+                  <CardDescription>Approximate distances from property</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {poiItems.map(({ key, icon: Icon, label }) => {
+                    const item = poi[key]
+                    if (!item) return null
+                    const distKm = item.distance_m >= 1000
+                      ? `${(item.distance_m / 1000).toFixed(1)} km`
+                      : `${item.distance_m} m`
+                    return (
+                      <div key={key} className="flex items-center gap-3 text-sm">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted">
+                          <Icon className="h-4 w-4 text-muted-foreground" />
+                        </div>
+                        <div className="flex-1">
+                          <div className="font-medium">{item.name}</div>
+                          <div className="text-xs text-muted-foreground">{label}</div>
+                        </div>
+                        <div className="tabular-nums text-muted-foreground">{distKm}</div>
+                      </div>
+                    )
+                  })}
+                </CardContent>
+              </Card>
+            ) : null
+          })()}
+
+          {/* External links */}
+          {(() => {
+            const ext = p as any
+            const links = [
+              { url: ext.youtube_url, icon: ExternalLink, label: 'YouTube video' },
+              { url: ext.tour_3d_url, icon: ExternalLink, label: '360° tour' },
+              { url: ext.matterport_url, icon: ExternalLink, label: 'Matterport' },
+            ].filter((l) => l.url)
+            return links.length > 0 ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle>External links</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {links.map(({ url, icon: Icon, label }) => (
+                    <a
+                      key={url}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted/50"
+                    >
+                      <Icon className="h-4 w-4 text-muted-foreground" />
+                      <span>{label}</span>
+                      <ExternalLink className="ml-auto h-3 w-3 text-muted-foreground" />
+                    </a>
+                  ))}
+                </CardContent>
+              </Card>
+            ) : null
+          })()}
 
           <Card>
             <CardHeader>

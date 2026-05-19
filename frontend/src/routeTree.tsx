@@ -28,6 +28,8 @@ import { UnifiedInbox } from '@/routes/UnifiedInbox'
 import { SmartListing } from '@/routes/SmartListing'
 import { Mandates } from '@/routes/Mandates'
 import { Integrations } from '@/routes/Integrations'
+import { Projects } from '@/routes/Projects'
+import { ProjectDetail } from '@/routes/ProjectDetail'
 import { NotFound } from '@/routes/NotFound'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -213,6 +215,18 @@ const integrationsRoute = createRoute({
   component: Integrations,
 })
 
+const projectsRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/projects',
+  component: Projects,
+})
+
+const projectDetailRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/projects/$id',
+  component: ProjectDetail,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -228,6 +242,8 @@ export const routeTree = rootRoute.addChildren([
     propertiesRoute,
     propertyDetailRoute,
     propertyEditRoute,
+    projectsRoute,
+    projectDetailRoute,
     smartListingRoute,
     contactsRoute,
     contactDetailRoute,
