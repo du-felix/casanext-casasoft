@@ -11,6 +11,8 @@ export type IntegrationKind =
   | 'esign'
   | 'accounting'
   | 'tour'
+  | 'social'
+  | 'connector'
   | 'other'
 
 export type IntegrationStatus = 'not_configured' | 'configured' | 'error'

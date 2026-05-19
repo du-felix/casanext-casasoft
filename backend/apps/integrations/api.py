@@ -236,6 +236,82 @@ def sync_all_portals(request: HttpRequest):
     return {"refreshed": refreshed, "errored": errored, "skipped": skipped}
 
 
+# ---------- Social publishing (C2) ------------------------------------------
+
+
+class SocialPostIn(Schema):
+    provider_slug: str
+    caption: str = ""  # optional override; if blank the hero image URL is used as caption
+
+
+class SocialPostOut(Schema):
+    ok: bool
+    status: str
+    message: str
+
+
+@router.post("/social/properties/{property_id}/post", response=SocialPostOut)
+def post_to_social(request: HttpRequest, property_id: int, payload: SocialPostIn):
+    """Select the hero photo and post to a social-media channel via its adapter.
+
+    When the adapter is a stub (OAuth not yet wired), the endpoint returns an
+    honest 'not configured' result — it never returns a fake success.
+    """
+    from apps.properties.models import Property
+
+    prop = get_object_or_404(Property, id=property_id, agency_id=request.user.agency_id)
+
+    # Require credentials to be saved first
+    cred = _portal_cred(request.user.agency_id, payload.provider_slug)
+    if not cred:
+        return {
+            "ok": False,
+            "status": "error",
+            "message": (
+                f"{payload.provider_slug} is not configured. "
+                "Add credentials in Settings → Integrations."
+            ),
+        }
+
+    # Pick the hero photo (primary, or first photo)
+    hero = (
+        prop.media.filter(kind="photo", is_primary=True).first()
+        or prop.media.filter(kind="photo").first()
+    )
+    hero_url = hero.url if hero else ""
+
+    post = {
+        "property_id": prop.id,
+        "reference": prop.reference,
+        "title": prop.title,
+        "caption": payload.caption or f"{prop.title} — {prop.city}",
+        "hero_url": hero_url,
+        "city": prop.city,
+        "price": float(prop.price) if prop.price else None,
+        "currency": prop.currency,
+    }
+
+    adapter = get_adapter(payload.provider_slug)
+    if adapter is None or not hasattr(adapter, "publish"):
+        return {
+            "ok": False,
+            "status": "error",
+            "message": f"{payload.provider_slug} adapter not implemented — OAuth connection required.",
+        }
+
+    try:
+        result = adapter.publish(cred.config_json, post)
+        return {
+            "ok": True,
+            "status": "published",
+            "message": f"Posted to {payload.provider_slug}.",
+        }
+    except NotImplementedError as exc:
+        return {"ok": False, "status": "not_implemented", "message": str(exc)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "status": "error", "message": f"{type(exc).__name__}: {exc}"}
+
+
 @router.post("/{slug}/test", response=TestOut)
 def test_integration(request: HttpRequest, slug: str):
     provider = get_object_or_404(IntegrationProvider, slug=slug)

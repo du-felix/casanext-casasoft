@@ -19,6 +19,8 @@ class IntegrationProvider(models.Model):
         ("esign", "E-signature"),
         ("accounting", "Accounting"),
         ("tour", "Virtual tour"),
+        ("social", "Social media"),
+        ("connector", "CRM connector"),
         ("other", "Other"),
     ]
 
