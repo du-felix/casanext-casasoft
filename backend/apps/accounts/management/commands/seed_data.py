@@ -865,7 +865,9 @@ class Command(BaseCommand):
         # audiences so all four segments are demoable. Fully idempotent and
         # guarded so it can never break the rest of the seed.
         try:
-            from apps.agencies.models import Agency
+            # `Agency` is already imported at module level; a local re-import
+            # here would make it a function-local for all of handle() and
+            # break the earlier Agency use in the wipe/create block.
             from apps.mandates.models import Mandate
             from apps.tenancies.models import Tenancy
 
