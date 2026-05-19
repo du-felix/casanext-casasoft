@@ -1,4 +1,4 @@
-"""Models for the public agency website feature (D1)."""
+"""Models for the public agency website feature (D1/G3)."""
 
 from django.db import models
 
@@ -103,3 +103,65 @@ class WebsitePageCache(models.Model):
 
     def __str__(self) -> str:
         return f"{self.agency_id}:{self.path}"
+
+
+class WebsiteTheme(models.Model):
+    """G3 — Themeable palette + copy for an agency's server-rendered public site.
+
+    Additive on top of WebsiteConfig/WebsitePageCache (D1). One row per agency
+    (OneToOne), nullable — if it does not exist the templates fall back to the
+    existing --clay token defaults unchanged.
+
+    ``accent`` is a hex colour, e.g. "#4F46E5". Empty string → use the
+    Casanext --clay default (oklch 0.56 0.21 285).
+
+    ``font`` is one of the safe whitelisted values. The template maps it to a
+    Google Fonts URL and the CSS variable so arbitrary strings can't be injected.
+
+    ``layout`` controls the hero/listing-grid layout variant in templates.
+
+    ``hero_copy`` is the hero headline on the landing page (plain text, max 300).
+    """
+
+    FONT_CHOICES = [
+        ("geist", "Geist (default)"),
+        ("inter", "Inter"),
+        ("dm_sans", "DM Sans"),
+        ("lato", "Lato"),
+        ("open_sans", "Open Sans"),
+    ]
+
+    LAYOUT_CHOICES = [
+        ("grid", "Listing grid"),
+        ("masonry", "Masonry"),
+        ("map_split", "Map + list split"),
+    ]
+
+    agency = models.OneToOneField(
+        "agencies.Agency",
+        on_delete=models.CASCADE,
+        related_name="website_theme",
+    )
+
+    accent = models.CharField(max_length=20, blank=True, default="")
+    palette_json = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Extra design tokens (future use). Currently unused.",
+    )
+    font = models.CharField(max_length=40, choices=FONT_CHOICES, default="geist")
+    layout = models.CharField(max_length=40, choices=LAYOUT_CHOICES, default="grid")
+    hero_copy = models.CharField(
+        max_length=300,
+        blank=True,
+        default="",
+        help_text="Short headline shown on the agency landing page.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Website theme"
+        verbose_name_plural = "Website themes"
+
+    def __str__(self) -> str:
+        return f"Theme for {self.agency_id}"

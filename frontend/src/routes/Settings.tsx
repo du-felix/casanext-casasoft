@@ -35,7 +35,7 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
-import { useUpdateProfile, useUpdateAgency, use2FAEnroll, use2FAVerify, use2FADisable, useRenameTag, useMergeTags, useDeleteTag, useCreateApiKey, useRevokeApiKey, useCreateWebhook, useDeleteWebhook } from '@/lib/mutations'
+import { useUpdateProfile, useUpdateAgency, use2FAEnroll, use2FAVerify, use2FADisable, useRenameTag, useMergeTags, useDeleteTag, useCreateApiKey, useRevokeApiKey, useCreateWebhook, useDeleteWebhook, useSaveWebsiteTheme } from '@/lib/mutations'
 import { useIntegrations } from '@/lib/integrations'
 import { api } from '@/lib/api'
 import type { Agency, User as UserT } from '@/lib/types'
@@ -51,6 +51,7 @@ const TABS = [
   { id: 'languages', label: 'Languages', icon: Globe },
   { id: 'integrations', label: 'Integrations', icon: Plug },
   { id: 'ai', label: 'AI', icon: Sparkles },
+  { id: 'website', label: 'Public website', icon: Globe },
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security', icon: Shield },
   { id: 'developer', label: 'Developer', icon: Code2 },
@@ -97,6 +98,7 @@ export function Settings() {
           {tab === 'languages' && <LanguagesTab />}
           {tab === 'integrations' && <IntegrationsTab />}
           {tab === 'ai' && <AITab />}
+          {tab === 'website' && <WebsiteThemeTab />}
           {tab === 'billing' && <BillingTab />}
           {tab === 'security' && <SecurityTab />}
           {tab === 'developer' && <DeveloperTab />}
@@ -888,6 +890,184 @@ function AITab() {
             </div>
           </>
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+interface WebsiteThemeData {
+  accent: string
+  palette_json: Record<string, unknown>
+  font: string
+  layout: string
+  hero_copy: string
+  updated_at: string | null
+}
+
+function WebsiteThemeTab() {
+  const themeQ = useQuery({
+    queryKey: ['website', 'theme'],
+    queryFn: async () => (await api.get<WebsiteThemeData>('/website/theme')).data,
+  })
+  const agencyQ = useQuery({
+    queryKey: ['agency'],
+    queryFn: async () => (await api.get<Agency>('/agencies/me')).data,
+  })
+  const save = useSaveWebsiteTheme()
+
+  const [form, setForm] = useState<Omit<WebsiteThemeData, 'updated_at'>>({
+    accent: '',
+    palette_json: {},
+    font: 'geist',
+    layout: 'grid',
+    hero_copy: '',
+  })
+
+  useEffect(() => {
+    if (themeQ.data) {
+      setForm({
+        accent: themeQ.data.accent,
+        palette_json: themeQ.data.palette_json,
+        font: themeQ.data.font,
+        layout: themeQ.data.layout,
+        hero_copy: themeQ.data.hero_copy,
+      })
+    }
+  }, [themeQ.data])
+
+  function set<K extends keyof typeof form>(k: K, v: any) {
+    setForm((s) => ({ ...s, [k]: v }))
+  }
+
+  const agencySlug = agencyQ.data?.slug
+  const previewUrl = agencySlug ? `/a/${agencySlug}/` : null
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Globe className="h-5 w-5 text-[var(--clay)]" /> Public website theme
+        </CardTitle>
+        <CardDescription>
+          Customise the look of your agency's public listing site. Changes apply
+          immediately to the server-rendered pages at{' '}
+          {previewUrl ? (
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[var(--clay)] hover:underline"
+            >
+              /a/{agencySlug}/
+            </a>
+          ) : (
+            '/a/&lt;slug&gt;/'
+          )}
+          .
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {themeQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+
+        {/* Accent colour */}
+        <div className="space-y-2">
+          <Label htmlFor="theme-accent">Accent colour</Label>
+          <div className="flex gap-2">
+            <Input
+              id="theme-accent"
+              placeholder="#4F46E5 — leave empty to use the Casanext violet default"
+              value={form.accent}
+              onChange={(e) => set('accent', e.target.value)}
+              className="font-mono text-sm"
+            />
+            <div
+              className="h-9 w-9 rounded-md border"
+              style={{ background: form.accent || 'oklch(0.56 0.21 285)' }}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Hex colour, e.g. #4F46E5. Leave empty to use the Casanext default violet.
+          </p>
+        </div>
+
+        <Separator />
+
+        {/* Font */}
+        <div className="space-y-2">
+          <Label htmlFor="theme-font">Font</Label>
+          <Select value={form.font} onValueChange={(v) => set('font', v)}>
+            <SelectTrigger id="theme-font">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="geist">Geist (default)</SelectItem>
+              <SelectItem value="inter">Inter</SelectItem>
+              <SelectItem value="dm_sans">DM Sans</SelectItem>
+              <SelectItem value="lato">Lato</SelectItem>
+              <SelectItem value="open_sans">Open Sans</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Layout */}
+        <div className="space-y-2">
+          <Label htmlFor="theme-layout">Listing layout</Label>
+          <Select value={form.layout} onValueChange={(v) => set('layout', v)}>
+            <SelectTrigger id="theme-layout">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="grid">Listing grid</SelectItem>
+              <SelectItem value="masonry">Masonry</SelectItem>
+              <SelectItem value="map_split">Map + list split</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Separator />
+
+        {/* Hero copy */}
+        <div className="space-y-2">
+          <Label htmlFor="theme-hero">Hero headline</Label>
+          <Input
+            id="theme-hero"
+            placeholder="Your trusted real estate partner in Zurich"
+            value={form.hero_copy}
+            maxLength={300}
+            onChange={(e) => set('hero_copy', e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Short tagline shown on the public landing page. Max 300 characters.{' '}
+            {form.hero_copy.length > 0 && (
+              <span className={form.hero_copy.length > 280 ? 'text-amber-600' : ''}>
+                {form.hero_copy.length}/300
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between pt-2">
+          {previewUrl ? (
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm text-[var(--clay)] hover:underline"
+            >
+              Preview public site →
+            </a>
+          ) : (
+            <span />
+          )}
+          <Button
+            disabled={save.isPending}
+            onClick={() => save.mutate(form)}
+            className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+          >
+            <Save className="mr-2 h-4 w-4" />
+            {save.isPending ? 'Saving…' : 'Save theme'}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   )

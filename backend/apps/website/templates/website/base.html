@@ -16,10 +16,20 @@
   {% endif %}
   {% block og_extra %}{% endblock %}
 
-  <!-- Geist font — same as the SPA; no serif anywhere -->
+  <!-- Geist is the default font. G3 WebsiteTheme may override with another Google Font. -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  {% if theme_font == "inter" %}
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  {% elif theme_font == "dm_sans" %}
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet" />
+  {% elif theme_font == "lato" %}
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap" rel="stylesheet" />
+  {% elif theme_font == "open_sans" %}
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  {% else %}
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  {% endif %}
 
   <style>
     /* Design-token subset for the public site.
@@ -39,6 +49,24 @@
       --border: oklch(0.88 0.01 260);
       --radius: 10px;
       --font: 'Geist', system-ui, -apple-system, sans-serif;
+
+      /* G3 WebsiteTheme overrides — applied when a theme is configured.
+         Falls back to the --clay defaults above when theme_accent is empty. */
+      {% if theme_accent %}
+      --clay: {{ theme_accent }};
+      --clay-hover: color-mix(in oklch, {{ theme_accent }}, black 10%);
+      --clay-soft: color-mix(in oklch, {{ theme_accent }}, white 85%);
+      --clay-soft-strong: color-mix(in oklch, {{ theme_accent }}, white 70%);
+      {% endif %}
+      {% if theme_font == "inter" %}
+      --font: 'Inter', system-ui, -apple-system, sans-serif;
+      {% elif theme_font == "dm_sans" %}
+      --font: 'DM Sans', system-ui, -apple-system, sans-serif;
+      {% elif theme_font == "lato" %}
+      --font: 'Lato', system-ui, -apple-system, sans-serif;
+      {% elif theme_font == "open_sans" %}
+      --font: 'Open Sans', system-ui, -apple-system, sans-serif;
+      {% endif %}
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { font-family: var(--font); background: var(--canvas); color: var(--text-base); }

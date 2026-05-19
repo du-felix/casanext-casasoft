@@ -26,6 +26,7 @@ from apps.communications.tracking import router as tracking_router
 from apps.contacts.selfservice import router as contact_portal_router
 from apps.tenancies.api import router as tenancies_router
 from apps.tenancies.public_api import rent_public_router
+from apps.website.api import router as website_router
 
 api = NinjaAPI(
     title="Casanext API",
@@ -71,3 +72,5 @@ api.add_router("/tenancies", tenancies_router, auth=django_auth)
 # Developer settings (API key + webhook management) — session auth,
 # used by Settings → Developer tab in the SPA.
 api.add_router("/developer", developer_router, auth=django_auth)
+# G3 — agency website builder theme (colour, font, layout, hero copy).
+api.add_router("/website", website_router, auth=django_auth)

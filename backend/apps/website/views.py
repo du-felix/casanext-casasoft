@@ -25,12 +25,31 @@ from apps.agencies.models import Agency
 from apps.projects.models import Project
 from apps.properties.models import Property, PropertyMedia, PropertyStatus
 
-from .models import WebsiteConfig, WebsitePageCache
+from .models import WebsiteConfig, WebsitePageCache, WebsiteTheme
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _theme_context(agency: Agency) -> dict:
+    """Return G3 WebsiteTheme vars for template context.
+
+    Additive — falls back to empty strings when no theme row exists.
+    The base.html template consumes these with sensible --clay fallbacks.
+    """
+    try:
+        theme = agency.website_theme  # OneToOne reverse accessor
+        return {
+            "theme_accent": theme.accent,
+            "theme_font": theme.font,
+            "theme_layout": theme.layout,
+            "theme_hero_copy": theme.hero_copy,
+        }
+    except WebsiteTheme.DoesNotExist:
+        pass
+    return {"theme_accent": "", "theme_font": "geist", "theme_layout": "grid", "theme_hero_copy": ""}
+
 
 def _get_agency_and_config(slug: str) -> tuple[Agency, WebsiteConfig]:
     """Return (agency, config) or raise 404 if not found / not public."""
@@ -213,6 +232,7 @@ def agency_landing(request: HttpRequest, slug: str) -> HttpResponse:
             "faq_items": faq_items,
             "page_title": f"{agency.name} — Immobilien",
             "canonical_url": request.build_absolute_uri(),
+            **_theme_context(agency),
         },
     )
 
@@ -348,6 +368,7 @@ def listing_detail(request: HttpRequest, slug: str, listing_id: int) -> HttpResp
             "page_title": f"{prop.title} — {agency.name}",
             "canonical_url": request.build_absolute_uri(),
             "back_url": f"/a/{slug}/",
+            **_theme_context(agency),
         },
     )
 
