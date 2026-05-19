@@ -95,7 +95,11 @@ MEDIA_ROOT = BASE_DIR / "mediafiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# CORS / CSRF for SPA frontend
+# CORS / CSRF for SPA frontend.
+# In dev the SPA and API share localhost so SameSite=Lax + no Secure is fine.
+# In production the SPA lives on Vercel and the API on a different domain;
+# the browser requires SameSite=None + Secure=True for the session/CSRF cookies
+# to be sent cross-origin.
 CORS_ALLOWED_ORIGINS = env.list(
     "CORS_ALLOWED_ORIGINS",
     default=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -106,11 +110,19 @@ CSRF_TRUSTED_ORIGINS = env.list(
     default=["http://localhost:5173", "http://127.0.0.1:5173"],
 )
 
-# Session auth
-SESSION_COOKIE_SAMESITE = "Lax"
+# Cookie cross-origin handling. Override these in production:
+#   COOKIE_SAMESITE=None
+#   COOKIE_SECURE=True
+COOKIE_SAMESITE = env("COOKIE_SAMESITE", default="Lax")
+COOKIE_SECURE = env.bool("COOKIE_SECURE", default=False)
+
+SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
 SESSION_COOKIE_HTTPONLY = True
-CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = COOKIE_SECURE
+
+CSRF_COOKIE_SAMESITE = COOKIE_SAMESITE
 CSRF_COOKIE_HTTPONLY = False  # so the SPA can read it and send X-CSRFToken
+CSRF_COOKIE_SECURE = COOKIE_SECURE
 
 LOGIN_URL = "/api/auth/login"
 
