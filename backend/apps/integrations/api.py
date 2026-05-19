@@ -4,6 +4,7 @@ The single source of truth for "which providers are connected for this agency."
 Every gated UI surface reads from GET /integrations/.
 """
 
+from django.conf import settings
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -14,6 +15,21 @@ from .adapters.base import AdapterNotImplemented
 from .models import IntegrationCredential, IntegrationProvider
 
 router = Router(tags=["integrations"])
+
+
+def _platform_default_slug() -> str | None:
+    """The provider slug backed by a platform-wide credential (env/settings).
+
+    `apps.ai.services._platform_default()` resolves to Infomaniak when these
+    settings are present, so every agency can use AI without saving its own
+    key. The integrations list must reflect that, otherwise the UI gates AI
+    as "not configured" even though every AI call genuinely works.
+    """
+    if getattr(settings, "INFOMANIAK_API_KEY", "") and getattr(
+        settings, "INFOMANIAK_PRODUCT_ID", ""
+    ):
+        return "infomaniak"
+    return None
 
 
 class ProviderOut(Schema):
@@ -50,6 +66,12 @@ def _credential(agency_id: int, provider: IntegrationProvider) -> IntegrationCre
 
 
 def _serialize(provider: IntegrationProvider, cred: IntegrationCredential | None) -> dict:
+    status = cred.status if cred else "not_configured"
+    # An agency with no (or unconfigured) credential still has working AI via
+    # the platform-default key — report it honestly as configured so the UI
+    # unlocks the features that genuinely work.
+    if status != "configured" and provider.slug == _platform_default_slug():
+        status = "configured"
     return {
         "slug": provider.slug,
         "name": provider.name,
@@ -61,7 +83,7 @@ def _serialize(provider: IntegrationProvider, cred: IntegrationCredential | None
         "requires_imap": provider.requires_imap,
         "config_schema": provider.config_schema,
         "adapter_status": provider.adapter_status,
-        "status": cred.status if cred else "not_configured",
+        "status": status,
         "last_synced_at": cred.last_synced_at.isoformat() if cred and cred.last_synced_at else None,
         "last_error": cred.last_error if cred else "",
     }

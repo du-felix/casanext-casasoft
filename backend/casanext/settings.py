@@ -150,6 +150,4 @@ INFOMANIAK_API_KEY = env(
     default="2L4BaqGeCK1VxbDZZB4Erh0sZ_kf5i9MCFIKsvgbtZJRrxRz8x_1iIzNDGtp-esy4CRsHJ6bE7XJahoE",
 )
 INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="108584")
-INFOMANIAK_MODEL = env(
-    "INFOMANIAK_MODEL", default="swiss-ai/Apertus-70B-Instruct-2509"
-)
+INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="moonshotai/Kimi-K2.6")
