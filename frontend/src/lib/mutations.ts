@@ -214,6 +214,39 @@ export function useCreateActivity(contactId: number) {
   })
 }
 
+export function useGenerateExpose() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      property_id: number
+      language?: string
+      tone?: string
+    }) => {
+      const res = await api.post('/documents/generate-expose', payload)
+      return res.data as {
+        id: number
+        name: string
+        file_url: string
+        ai_used: boolean
+        ai_model: string
+        marketing_copy: string
+      }
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['documents'] })
+      qc.invalidateQueries({ queryKey: ['ai', 'usage-stats'] })
+      toast.success('Exposé generated', {
+        description: data.ai_used
+          ? `AI copy via ${data.ai_model}. PDF saved to Documents.`
+          : 'PDF saved to Documents (AI not configured — used the listing description).',
+      })
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not generate the exposé.')
+    },
+  })
+}
+
 export function useCreateSearchProfile(contactId: number) {
   const qc = useQueryClient()
   return useMutation({
