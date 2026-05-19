@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Sparkles,
   Wand2,
   Mic,
+  Square,
+  Video,
   FileText,
   MessageSquare,
   ScanLine,
@@ -20,6 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Input } from '@/components/ui/input'
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { IntegrationGate } from '@/components/IntegrationGate'
 import {
   useAIUsage,
@@ -30,6 +33,11 @@ import {
   useMatchBuyer,
   type MatchRow,
 } from '@/lib/ai'
+import {
+  useVoiceTranscribe,
+  useListingFromVideo,
+  aiErrorDetail,
+} from '@/lib/multimodal'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import type { PropertyListItem } from '@/lib/types'
@@ -84,6 +92,7 @@ export function AIHub() {
           <TabsTrigger value="capture">PDF Capture</TabsTrigger>
           <TabsTrigger value="match">AI Matching</TabsTrigger>
           <TabsTrigger value="voice">Voice Notes</TabsTrigger>
+          <TabsTrigger value="video">Listing from video</TabsTrigger>
           <TabsTrigger value="scan">Email scan</TabsTrigger>
         </TabsList>
 
@@ -162,14 +171,31 @@ export function AIHub() {
                 <Mic className="h-5 w-5 text-[var(--clay)]" /> Voice memos
               </CardTitle>
               <CardDescription>
-                Dictate viewing notes from your car. Requires a speech-to-text provider (Whisper).
+                Dictate viewing notes from your car. Transcribed via Whisper —
+                requires a speech-to-text provider configured in Integrations.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <NotYetWired
-                label="Voice transcription"
-                detail="Whisper integration isn't wired in this pass. ~20 lines once a provider is chosen."
-              />
+              <VoiceNotesPanel />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="video">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Video className="h-5 w-5 text-[var(--clay)]" /> Listing from a walk-through video
+              </CardTitle>
+              <CardDescription>
+                Narrate a walk-through; we transcribe the audio and draft a
+                structured listing. We never alter or synthesise imagery.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <IntegrationGate provider="infomaniak">
+                <ListingFromVideoPanel />
+              </IntegrationGate>
             </CardContent>
           </Card>
         </TabsContent>
@@ -570,6 +596,303 @@ function ExtractPanel() {
             <CardTitle className="flex items-center gap-2 text-base">
               <Sparkles className="h-4 w-4 text-[var(--clay)]" /> Extracted draft
             </CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {Object.entries(draft).map(([k, v]) => (
+              <div key={k}>
+                <div className="text-xs font-medium uppercase text-muted-foreground">{k}</div>
+                <div className="font-medium">
+                  {v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}
+
+function HonestErrorAlert({ error }: { error: unknown }) {
+  const e = error as { response?: { status?: number } }
+  const status = e?.response?.status
+  const title =
+    status === 503
+      ? 'AI provider not configured'
+      : status === 501
+        ? 'Server capability unavailable'
+        : status === 422
+          ? 'Input could not be used'
+          : 'Request failed'
+  return (
+    <Alert variant="destructive">
+      <AlertCircle className="h-4 w-4" />
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>
+        {aiErrorDetail(error, 'The server returned an error. Nothing was generated.')}
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+function VoiceNotesPanel() {
+  const [file, setFile] = useState<File | Blob | null>(null)
+  const [fileName, setFileName] = useState<string>('')
+  const [transcript, setTranscript] = useState('')
+  const [recording, setRecording] = useState(false)
+  const [recError, setRecError] = useState<string | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const chunksRef = useRef<BlobPart[]>([])
+  const transcribe = useVoiceTranscribe()
+
+  // Progressive enhancement: mic capture only when the browser supports it.
+  const canRecord =
+    typeof navigator !== 'undefined' &&
+    !!navigator.mediaDevices &&
+    typeof navigator.mediaDevices.getUserMedia === 'function' &&
+    typeof window !== 'undefined' &&
+    typeof window.MediaRecorder !== 'undefined'
+
+  useEffect(() => {
+    return () => {
+      const rec = recorderRef.current
+      if (rec && rec.state !== 'inactive') rec.stop()
+    }
+  }, [])
+
+  const startRecording = async () => {
+    setRecError(null)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      chunksRef.current = []
+      const rec = new MediaRecorder(stream)
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data)
+      }
+      rec.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' })
+        setFile(blob)
+        setFileName('mic-recording.webm')
+        stream.getTracks().forEach((t) => t.stop())
+      }
+      rec.start()
+      recorderRef.current = rec
+      setRecording(true)
+    } catch {
+      setRecError('Microphone access was denied. Upload an audio file instead.')
+    }
+  }
+
+  const stopRecording = () => {
+    const rec = recorderRef.current
+    if (rec && rec.state !== 'inactive') rec.stop()
+    setRecording(false)
+  }
+
+  const submit = () => {
+    if (!file) return
+    setTranscript('')
+    transcribe.mutate(file, { onSuccess: (d) => setTranscript(d.transcript) })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-3">
+          <div>
+            <div className="text-xs font-medium text-muted-foreground">Audio file</div>
+            <label className="mt-1 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-border bg-muted/30 p-6 text-center transition-colors hover:border-[var(--clay)] hover:bg-[var(--clay-soft)]">
+              <Mic className="h-6 w-6 text-muted-foreground" />
+              <div className="text-sm font-medium">
+                {fileName || 'Choose a voice note'}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                m4a / mp3 / wav / webm — narration only, no images altered
+              </div>
+              <Input
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) {
+                    setFile(f)
+                    setFileName(f.name)
+                  }
+                }}
+              />
+            </label>
+          </div>
+
+          {canRecord && (
+            <div className="flex flex-wrap items-center gap-2">
+              {!recording ? (
+                <Button variant="outline" size="sm" onClick={startRecording}>
+                  <Mic className="mr-2 h-4 w-4" /> Record from mic
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" onClick={stopRecording}>
+                  <Square className="mr-2 h-4 w-4 animate-pulse text-destructive" /> Stop recording
+                </Button>
+              )}
+              {recording && (
+                <span className="text-xs text-muted-foreground">Recording…</span>
+              )}
+            </div>
+          )}
+          {recError && (
+            <p className="text-xs text-muted-foreground">{recError}</p>
+          )}
+
+          <Button
+            disabled={!file || transcribe.isPending}
+            onClick={submit}
+            className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+          >
+            {transcribe.isPending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Transcribing
+              </>
+            ) : (
+              <>
+                <Mic className="mr-2 h-4 w-4" /> Transcribe
+              </>
+            )}
+          </Button>
+        </div>
+
+        <div className="space-y-3">
+          <div className="rounded-md border bg-[var(--clay-soft)] p-4 text-xs">
+            <div className="flex items-center gap-1.5 font-medium text-[var(--clay)]">
+              <Sparkles className="h-3 w-3" /> Honest about limits
+            </div>
+            <ul className="mt-2 space-y-1.5 text-muted-foreground">
+              <li className="flex items-start gap-2">
+                <MessageSquare className="mt-0.5 h-3 w-3" />
+                {canRecord
+                  ? 'In-browser recording when supported; file upload otherwise.'
+                  : 'This browser lacks MediaRecorder — upload a file instead.'}
+              </li>
+              <li className="flex items-start gap-2">
+                <FileText className="mt-0.5 h-3 w-3" />
+                No Whisper key configured → you get a real 501, not a fake transcript.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      {transcribe.isError && <HonestErrorAlert error={transcribe.error} />}
+
+      {transcript && (
+        <div>
+          <div className="text-xs font-medium text-muted-foreground">Transcript</div>
+          <Textarea
+            value={transcript}
+            readOnly
+            rows={8}
+            className="mt-1 font-sans"
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const VIDEO_LANGS: { value: string; label: string }[] = [
+  { value: 'de', label: 'German' },
+  { value: 'fr', label: 'French' },
+  { value: 'it', label: 'Italian' },
+  { value: 'en', label: 'English' },
+]
+
+function ListingFromVideoPanel() {
+  const [file, setFile] = useState<File | null>(null)
+  const [language, setLanguage] = useState('de')
+  const [draft, setDraft] = useState<Record<string, unknown> | null>(null)
+  const [model, setModel] = useState<string>('')
+  const fromVideo = useListingFromVideo()
+
+  const submit = () => {
+    if (!file) return
+    setDraft(null)
+    fromVideo.mutate(
+      { file, language },
+      {
+        onSuccess: (d) => {
+          setDraft(d.draft)
+          setModel(d.model)
+        },
+      },
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex-1 min-w-[240px] space-y-1.5">
+          <div className="text-xs font-medium text-muted-foreground">Walk-through video</div>
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-border bg-muted/30 p-6 text-center transition-colors hover:border-[var(--clay)] hover:bg-[var(--clay-soft)]">
+            <Video className="h-6 w-6 text-muted-foreground" />
+            <div className="text-sm font-medium">
+              {file ? file.name : 'Choose a video file'}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              The narration is transcribed; imagery is never altered or synthesised.
+            </div>
+            <Input
+              type="file"
+              accept="video/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) setFile(f)
+              }}
+            />
+          </label>
+        </div>
+        <div className="min-w-[160px] space-y-1.5">
+          <div className="text-xs font-medium text-muted-foreground">Description language</div>
+          <select
+            className="block w-full rounded-md border bg-background px-3 py-2 text-sm"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+          >
+            {VIDEO_LANGS.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button
+          disabled={!file || fromVideo.isPending}
+          onClick={submit}
+          className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+        >
+          {fromVideo.isPending ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Drafting
+            </>
+          ) : (
+            <>
+              <Video className="mr-2 h-4 w-4" /> Generate draft
+            </>
+          )}
+        </Button>
+      </div>
+
+      {fromVideo.isError && <HonestErrorAlert error={fromVideo.error} />}
+
+      {draft && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="h-4 w-4 text-[var(--clay)]" /> Drafted listing
+            </CardTitle>
+            {model && (
+              <CardDescription>Generated by {model}</CardDescription>
+            )}
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
             {Object.entries(draft).map(([k, v]) => (

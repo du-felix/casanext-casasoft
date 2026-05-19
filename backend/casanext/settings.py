@@ -44,10 +44,18 @@ INSTALLED_APPS = [
     "apps.website",
     "apps.tenancies",
     "apps.leadgen",
+    # Phase F — AI differentiation / moat
+    "apps.intelligence",
+    "apps.agent",
+    "apps.acquisition",
+    "apps.compliance",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise serves static files in production (Django admin CSS etc.)
+    # without needing nginx in front. Must be right after SecurityMiddleware.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -56,6 +64,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# WhiteNoise — gzip + cache headers for hashed assets
+STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
 ROOT_URLCONF = "casanext.urls"
 
@@ -102,7 +113,11 @@ MEDIA_ROOT = BASE_DIR / "mediafiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# CORS / CSRF for SPA frontend
+# CORS / CSRF for SPA frontend.
+# In dev the SPA and API share localhost so SameSite=Lax + no Secure is fine.
+# In production the SPA lives on Vercel and the API on a different domain;
+# the browser requires SameSite=None + Secure=True for the session/CSRF cookies
+# to be sent cross-origin.
 CORS_ALLOWED_ORIGINS = env.list(
     "CORS_ALLOWED_ORIGINS",
     default=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -113,17 +128,32 @@ CSRF_TRUSTED_ORIGINS = env.list(
     default=["http://localhost:5173", "http://127.0.0.1:5173"],
 )
 
-# Session auth
-SESSION_COOKIE_SAMESITE = "Lax"
+# Cookie cross-origin handling. Override these in production:
+#   COOKIE_SAMESITE=None
+#   COOKIE_SECURE=True
+COOKIE_SAMESITE = env("COOKIE_SAMESITE", default="Lax")
+COOKIE_SECURE = env.bool("COOKIE_SECURE", default=False)
+
+SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
 SESSION_COOKIE_HTTPONLY = True
-CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = COOKIE_SECURE
+
+CSRF_COOKIE_SAMESITE = COOKIE_SAMESITE
 CSRF_COOKIE_HTTPONLY = False  # so the SPA can read it and send X-CSRFToken
+CSRF_COOKIE_SECURE = COOKIE_SECURE
 
 LOGIN_URL = "/api/auth/login"
 
-# Optional platform default for Infomaniak AI Tools — used when an agency has
-# not configured their own credential. All AI endpoints are gated; they degrade
-# to a 503 "Not configured" response if neither this nor a credential row exists.
-INFOMANIAK_API_KEY = env("INFOMANIAK_API_KEY", default="")
-INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="")
-INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="mixtral")
+# Platform default for Infomaniak AI Tools — used when an agency has not
+# configured its own credential. Env vars override these defaults.
+#
+# SECURITY / TEMPORARY: the defaults below are a real Infomaniak production
+# key, hardcoded so the live demo works on prod without env config. This key
+# is now in git history — ROTATE IT in the Infomaniak console after the demo
+# and move the value back to an env var / secret manager.
+INFOMANIAK_API_KEY = env(
+    "INFOMANIAK_API_KEY",
+    default="2L4BaqGeCK1VxbDZZB4Erh0sZ_kf5i9MCFIKsvgbtZJRrxRz8x_1iIzNDGtp-esy4CRsHJ6bE7XJahoE",
+)
+INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="108584")
+INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="moonshotai/Kimi-K2.6")

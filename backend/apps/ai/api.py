@@ -8,20 +8,25 @@ Every endpoint:
 
 import io
 import json
+import os
+import shutil
+import subprocess
+import tempfile
 from datetime import timedelta
 
 from django.db.models import Count, Sum
 from django.http import HttpRequest
 from django.utils import timezone
-from ninja import File, Router, Schema
+from ninja import File, Form, Router, Schema
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
 
 from apps.agencies.models import Agency
+from apps.integrations.adapters import get_adapter
 from apps.integrations.models import IntegrationCredential
 from .matching import compute_matches, explanations
 from .models import AIRequestLog, MatchSuggestion
-from .prompts import DRAFT_EXPOSE, EXTRACT_LISTING, SMART_REPLY, TRANSLATE
+from .prompts import DRAFT_EXPOSE, EXTRACT_LISTING, LISTING_FROM_MEDIA, SMART_REPLY, TRANSLATE
 from .services import chat, resolve_client
 
 router = Router(tags=["ai"])
@@ -232,6 +237,200 @@ def extract_listing_pdf(request: HttpRequest, file: UploadedFile = File(...)):
         raise
     except Exception as e:  # noqa: BLE001
         _log(request, "extract-listing", {}, ok=False, error=f"{type(e).__name__}: {e}")
+        raise HttpError(502, f"AI provider error: {e}")
+
+
+# ---------- F6 · Multimodal listing creation --------------------------------
+#
+# Generative photo staging (synthesising furniture / "virtually staged" rooms
+# into a property's real photos) is EXPLICITLY OUT OF SCOPE. Swiss/EU
+# advertising law treats undisclosed AI-altered property imagery as misleading,
+# and it would damage broker trust. We transcribe and draft text only — we
+# never fabricate or alter visual evidence of a property.
+
+
+class TranscriptOut(Schema):
+    transcript: str
+
+
+def _whisper_config(agency_id: int | None) -> dict | None:
+    """Resolve the agency's speech-to-text credential.
+
+    Prefers a provider with slug "whisper"; falls back to "openai" (whose key
+    works against the same Whisper API). Returns the stored config dict, or
+    None when nothing is configured — the caller turns that into an honest 501.
+    """
+    if not agency_id:
+        return None
+    cred = (
+        IntegrationCredential.objects.filter(
+            agency_id=agency_id,
+            provider__slug__in=["whisper", "openai"],
+            status="configured",
+        )
+        .select_related("provider")
+        # "whisper" sorts after "openai" alphabetically, so order so a
+        # dedicated whisper credential wins when both exist.
+        .order_by("-provider__slug")
+        .first()
+    )
+    return cred.config_json if cred and cred.config_json else None
+
+
+def _transcribe(agency_id: int | None, audio_bytes: bytes, filename: str) -> str:
+    """Run the Whisper adapter or raise an honest HttpError(501)."""
+    config = _whisper_config(agency_id)
+    if config is None:
+        raise HttpError(
+            501, "Speech-to-text not configured (set a Whisper/OpenAI key in Integrations)."
+        )
+    adapter = get_adapter("whisper")
+    if adapter is None or not hasattr(adapter, "transcribe"):
+        raise HttpError(501, "Speech-to-text adapter unavailable on this server.")
+    try:
+        return adapter.transcribe(config, audio_bytes, filename=filename)
+    except ValueError as e:
+        # No api_key in the stored config — honest, not a fabricated transcript.
+        raise HttpError(501, str(e))
+
+
+@router.post("/voice-transcribe", response=TranscriptOut)
+def voice_transcribe(request: HttpRequest, file: UploadedFile = File(...)):
+    """Transcribe an uploaded audio clip (voice note) to text via Whisper.
+
+    Replaces the prior 501 stub for voice. Honest: if no Whisper/OpenAI key is
+    configured for the agency, returns a real 501 rather than faking text.
+    """
+    agency_id = getattr(request.user, "agency_id", None)
+    audio = file.read()
+    if not audio:
+        raise HttpError(400, "Empty audio upload.")
+    try:
+        transcript = _transcribe(agency_id, audio, file.name or "audio.m4a")
+        _log(request, "voice-transcribe", {"source": "whisper"})
+        return {"transcript": transcript}
+    except HttpError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        _log(request, "voice-transcribe", {}, ok=False, error=f"{type(e).__name__}: {e}")
+        raise HttpError(502, f"Transcription error: {e}")
+
+
+@router.post("/listing-from-video", response=ExtractOut)
+def listing_from_video(
+    request: HttpRequest,
+    file: UploadedFile = File(...),
+    language: str = Form("de"),
+):
+    """Walk-through video → multilingual property draft.
+
+    Pipeline: ffmpeg extracts the audio track + a few sample frames → Whisper
+    transcribes → LISTING_FROM_MEDIA turns the transcript (plus a note on how
+    many frames were captured) into a structured JSON draft in `language`.
+
+    Honest failure modes:
+    - AI provider unconfigured → 503 (consistent with the other endpoints).
+    - ffmpeg missing on the server → 501 (no fake draft).
+    - Speech-to-text unconfigured → 501.
+    """
+    resolved = _require_client(request)
+
+    if shutil.which("ffmpeg") is None:
+        raise HttpError(501, "Server ffmpeg not available — video pipeline not enabled here.")
+
+    agency_id = getattr(request.user, "agency_id", None)
+    video_bytes = file.read()
+    if not video_bytes:
+        raise HttpError(400, "Empty video upload.")
+
+    with tempfile.TemporaryDirectory(prefix="f6_video_") as tmp:
+        src = os.path.join(tmp, "input")
+        audio_path = os.path.join(tmp, "audio.m4a")
+        with open(src, "wb") as fh:
+            fh.write(video_bytes)
+
+        # Extract the audio track (mono 16kHz keeps the Whisper upload small).
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000", audio_path],
+                check=True,
+                capture_output=True,
+                timeout=300,
+            )
+        except subprocess.CalledProcessError as e:
+            raise HttpError(422, f"Could not extract audio from video: {e.stderr[-300:].decode(errors='ignore')}")
+        except subprocess.TimeoutExpired:
+            raise HttpError(422, "Audio extraction timed out (video too long).")
+
+        # Sample a few frames (1 every 5s, capped) so we can tell the model how
+        # much visual context exists. We do NOT alter or synthesise imagery.
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", src, "-vf", "fps=1/5", "-frames:v", "8",
+                 os.path.join(tmp, "frame_%02d.jpg")],
+                check=True,
+                capture_output=True,
+                timeout=300,
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass  # frames are best-effort; the transcript carries the draft
+        frame_count = len([n for n in os.listdir(tmp) if n.startswith("frame_")])
+
+        if not os.path.exists(audio_path) or os.path.getsize(audio_path) == 0:
+            raise HttpError(422, "No audio track in this video — narrate the walk-through to generate a draft.")
+        with open(audio_path, "rb") as fh:
+            audio_bytes = fh.read()
+
+    transcript = _transcribe(agency_id, audio_bytes, "audio.m4a")
+    if not transcript.strip():
+        raise HttpError(422, "Transcription produced no text — is there spoken narration?")
+
+    user_msgs = [
+        {
+            "role": "user",
+            "content": (
+                f"Requested description language: {language}.\n"
+                f"Walk-through frames captured: {frame_count}.\n\n"
+                f"Narration transcript:\n---\n{transcript[:12000]}\n---"
+            ),
+        }
+    ]
+    # Best-effort multimodal hint: when the resolved provider is Anthropic
+    # (vision-capable), note that visual frames exist so the description can
+    # acknowledge them — without blocking the pipeline on image upload.
+    if resolved.slug == "anthropic" and frame_count:
+        user_msgs.append(
+            {
+                "role": "user",
+                "content": (
+                    f"Note: {frame_count} still frames were captured from the video. "
+                    "Use only what the narration supports — do not assert visual "
+                    "details the agent did not mention."
+                ),
+            }
+        )
+
+    try:
+        content, meta = chat(
+            resolved,
+            messages=[{"role": "system", "content": LISTING_FROM_MEDIA}, *user_msgs],
+            max_tokens=1100,
+            temperature=0.2,
+            response_format={"type": "json_object"},
+        )
+        # Tolerate models that wrap JSON in prose (same as extract-listing).
+        try:
+            draft = json.loads(content)
+        except json.JSONDecodeError:
+            start, end = content.find("{"), content.rfind("}")
+            draft = json.loads(content[start : end + 1]) if start >= 0 < end else {}
+        meta["source"] = "whisper+" + (meta.get("source") or resolved.source)
+        _log(request, "listing-from-video", meta)
+        return {"draft": draft, "model": meta["model"]}
+    except HttpError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        _log(request, "listing-from-video", {}, ok=False, error=f"{type(e).__name__}: {e}")
         raise HttpError(502, f"AI provider error: {e}")
 
 

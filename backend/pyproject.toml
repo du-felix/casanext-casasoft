@@ -19,6 +19,8 @@ dependencies = [
     "pyotp>=2.9.0",
     "weasyprint>=68.1",
     "openpyxl>=3.1.5",
+    "gunicorn>=23.0",
+    "whitenoise>=6.7",
 ]
 
 [dependency-groups]

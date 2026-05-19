@@ -11,8 +11,12 @@ from apps.agencies.exports import router as exports_router
 from apps.communications.api import router as communications_router
 from apps.contacts.api import router as contacts_router
 from apps.ai.api import router as ai_router
+from apps.acquisition.api import router as acquisition_router
+from apps.agent.api import router as agent_router
+from apps.compliance.api import router as compliance_router
 from apps.documents.api import router as documents_router
 from apps.integrations.api import router as integrations_router
+from apps.intelligence.api import router as intelligence_router
 from apps.leads.api import router as leads_router
 from apps.mandates.api import router as mandates_router
 from apps.public.api import router as public_router
@@ -79,3 +83,11 @@ api.add_router("/developer", developer_router, auth=django_auth)
 api.add_router("/website", website_router, auth=django_auth)
 # G4 — owner lead-gen suite (landing pages, magnets, funnels).
 api.add_router("/leadgen", leadgen_router, auth=django_auth)
+# Phase F — AI differentiation / moat
+api.add_router("/intelligence", intelligence_router, auth=django_auth)
+api.add_router("/agent", agent_router, auth=django_auth)
+api.add_router("/acquisition", acquisition_router, auth=django_auth)
+api.add_router("/compliance", compliance_router, auth=django_auth)
+
+# NOTE: the buyer-side concierge (Phase F F3) lives in apps.public.api and is
+# served by the single unauthenticated /public router mounted near the top.

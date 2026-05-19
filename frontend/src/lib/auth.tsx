@@ -27,9 +27,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     ;(async () => {
-      await bootstrapCsrf()
-      await refresh()
-      setIsLoading(false)
+      try {
+        await bootstrapCsrf()
+        await refresh()
+      } catch (err) {
+        // Backend unreachable / wrong CORS / 502 — don't soft-lock the UI on
+        // "Loading…" forever. Surface as logged-out so the user lands on /login
+        // and sees a real error there.
+        console.error('Auth bootstrap failed:', err)
+        setUser(null)
+      } finally {
+        setIsLoading(false)
+      }
     })()
   }, [])
 

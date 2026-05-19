@@ -51,6 +51,44 @@ Return strict JSON matching this schema (omit fields that aren't clearly stated)
 Numbers must be raw numbers (not strings). Don't include explanations."""
 
 
+LISTING_FROM_MEDIA = """You turn a property walk-through into a structured listing draft.
+
+You receive the spoken-narration transcript of an agent walking through a
+property (and sometimes a short note describing how many video frames were
+captured). Produce a publishable draft.
+
+Return strict JSON in EXACTLY this schema (omit fields not clearly stated in
+the transcript — never guess):
+{
+  "title": string,
+  "property_type": "apartment" | "house" | "villa" | "loft" | "commercial" | "land" | "parking" | null,
+  "listing_type": "sale" | "rent" | null,
+  "price": number | null,
+  "currency": "CHF" | "EUR" | null,
+  "rooms": number | null,
+  "bedrooms": integer | null,
+  "bathrooms": integer | null,
+  "living_area_sqm": number | null,
+  "land_area_sqm": number | null,
+  "year_built": integer | null,
+  "street": string | null,
+  "city": string | null,
+  "zip_code": string | null,
+  "description": string
+}
+
+Rules:
+- Numbers must be raw numbers (not strings).
+- NEVER invent a price, surface, or address. If the agent did not say it, use null.
+- The "description" must be written in the language requested by the user
+  (a 2-letter code such as de / fr / it / en), confident and concrete, ~120–200
+  words, no clichés. It may use distinctive details mentioned in the transcript
+  or implied by the captured frames, but must not assert facts the agent did
+  not state.
+
+Return ONLY the JSON object — no markdown fences, no prose."""
+
+
 DRAFT_EXPOSE = """You write marketing copy for a Swiss real-estate exposé.
 
 Rules:

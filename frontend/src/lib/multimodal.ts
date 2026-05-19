@@ -1,0 +1,73 @@
+import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { api } from './api'
+
+/**
+ * F6 · Multimodal listing creation.
+ *
+ * These endpoints are honest about their failure modes:
+ * - 503 → AI provider not configured for the agency
+ * - 501 → server capability missing (ffmpeg / Whisper key)
+ * - 422 → unusable input (no audio track, empty transcript, …)
+ *
+ * We surface `err.response.data.detail` verbatim instead of pretending the
+ * call succeeded. The mutation rejects so the panel can render the message in
+ * an alert rather than a fake transcript / draft.
+ */
+
+export interface TranscriptOut {
+  transcript: string
+}
+
+export interface ListingFromVideoOut {
+  draft: Record<string, unknown>
+  model: string
+}
+
+/** Pull the backend's honest `detail` string off an axios error. */
+export function aiErrorDetail(err: unknown, fallback: string): string {
+  const e = err as { response?: { data?: { detail?: unknown } } }
+  const detail = e?.response?.data?.detail
+  return typeof detail === 'string' && detail.trim() ? detail : fallback
+}
+
+/**
+ * POST an audio clip (voice note) to /ai/voice-transcribe.
+ * FormData is passed straight to axios so it sets the multipart boundary.
+ */
+export function useVoiceTranscribe() {
+  return useMutation({
+    mutationFn: async (file: File | Blob): Promise<TranscriptOut> => {
+      const form = new FormData()
+      const name = file instanceof File ? file.name : 'voice-note.webm'
+      form.append('file', file, name)
+      const res = await api.post<TranscriptOut>('/ai/voice-transcribe', form)
+      return res.data
+    },
+    onError: (err) => {
+      toast.error(aiErrorDetail(err, 'Voice transcription failed'))
+    },
+  })
+}
+
+/**
+ * POST a walk-through video + a target language to /ai/listing-from-video.
+ * Returns a structured property draft (or an honest 501/503/422 detail).
+ */
+export function useListingFromVideo() {
+  return useMutation({
+    mutationFn: async (vars: {
+      file: File
+      language: string
+    }): Promise<ListingFromVideoOut> => {
+      const form = new FormData()
+      form.append('file', vars.file, vars.file.name)
+      form.append('language', vars.language)
+      const res = await api.post<ListingFromVideoOut>('/ai/listing-from-video', form)
+      return res.data
+    },
+    onError: (err) => {
+      toast.error(aiErrorDetail(err, 'Listing-from-video failed'))
+    },
+  })
+}
