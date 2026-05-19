@@ -26,6 +26,8 @@ venv/
 *.log
 db.sqlite3
 db.sqlite3-journal
+smoke.db
+*.smoke.db
 staticfiles/
 mediafiles/
 
