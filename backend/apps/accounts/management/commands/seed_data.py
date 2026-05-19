@@ -775,6 +775,42 @@ class Command(BaseCommand):
             )
 
         self.stdout.write(self.style.SUCCESS("✓ Templates, messages, campaigns, documents"))
+
+        # ----- Mandates + owner-report tokens (A4) -----
+        from apps.mandates.models import Mandate, OwnerReportToken
+
+        sellable = [
+            p
+            for p in properties
+            if p.owner_id
+            and p.offer_type == "sale"
+            and p.status in ("active", "reserved")
+        ]
+        for p in sellable[:18]:
+            signed = timezone.now().date() - timedelta(days=random.randint(20, 220))
+            mandate = Mandate.objects.create(
+                agency=agency,
+                property=p,
+                owner_contact_id=p.owner_id,
+                signed_at=signed,
+                expires_at=signed + timedelta(days=random.choice([120, 180, 270, 365])),
+                commission_rate=random.choice([Decimal("3.00"), Decimal("3.50"), None]),
+                commission_flat=(
+                    Decimal(random.choice([150000, 180000]))
+                    if random.random() < 0.15
+                    else None
+                ),
+                exclusive=random.random() < 0.8,
+                status="active",
+                notes=fake.sentence(),
+            )
+            if random.random() < 0.4:
+                OwnerReportToken.objects.create(
+                    mandate=mandate,
+                    expires_at=timezone.now() + timedelta(days=7),
+                )
+
+        self.stdout.write(self.style.SUCCESS("✓ Mandates + owner-report tokens"))
         self.stdout.write(
             self.style.SUCCESS(
                 "\nDone! Sign in with:\n"

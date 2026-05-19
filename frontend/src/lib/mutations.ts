@@ -260,3 +260,61 @@ export function useCreateSearchProfile(contactId: number) {
     },
   })
 }
+
+// ---------- Mandates (A4) ----------------------------------------------------
+
+export const useCreateMandate = buildCreateHook<any, any>('/mandates/', {
+  invalidates: [['mandates']],
+  successMessage: 'Mandate created',
+})
+
+export function useGenerateOwnerReport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (mandateId: number) => {
+      const res = await api.post(`/mandates/${mandateId}/report`)
+      return res.data as {
+        document_id: number
+        name: string
+        file_url: string
+        period_start: string
+        period_end: string
+        inquiries: number
+        viewings: number
+      }
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['mandates'] })
+      qc.invalidateQueries({ queryKey: ['documents'] })
+      toast.success(
+        `Quarterly report generated (${data.inquiries} inquiries, ${data.viewings} viewings)`,
+      )
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not generate report.')
+    },
+  })
+}
+
+export function useMintOwnerLink() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (mandateId: number) => {
+      const res = await api.post(`/mandates/${mandateId}/owner-link`)
+      return res.data as { token: string; url: string; expires_at: string }
+    },
+    onSuccess: async (data) => {
+      qc.invalidateQueries({ queryKey: ['mandates'] })
+      const fullUrl = `${window.location.origin}${data.url}`
+      try {
+        await navigator.clipboard.writeText(fullUrl)
+        toast.success('Magic-link generated and copied to clipboard')
+      } catch {
+        toast.success('Magic-link generated')
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not mint owner link.')
+    },
+  })
+}

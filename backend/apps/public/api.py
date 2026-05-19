@@ -70,6 +70,7 @@ from functools import wraps
 from django.core.cache import cache
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja import Router, Schema
 from ninja.errors import HttpError
 
@@ -224,4 +225,69 @@ def agency_card(request: HttpRequest, agency_slug: str):
         "country": agency.country,
         "website": agency.website,
         "logo_url": agency.logo_url,
+    }
+
+
+# ---------------------------------------------------------------------------
+# A4 — Owner report (magic link, no login). The opaque token IS the credential;
+# no agency_slug. 404 on unknown/expired so the surface leaks nothing.
+# ---------------------------------------------------------------------------
+
+
+class OwnerReportOut(Schema):
+    mandate_reference: str
+    property_title: str
+    property_reference: str
+    agency_name: str
+    owner_name: str
+    period_start: str
+    period_end: str
+    inquiries: int
+    viewings: int
+    days_on_market: int | None
+    portal_rows: list
+    report_html: str
+    document_url: str | None
+
+
+@router.get("/owner-report/{token}", response=OwnerReportOut)
+@rate_limit("owner_report", limit=30)
+def owner_report(request: HttpRequest, token: str):
+    # Local imports: avoid an app-load import cycle (casanext/api imports both
+    # this router and the mandates router).
+    from apps.mandates.api import _latest_report
+    from apps.mandates.models import OwnerReportToken
+    from apps.mandates.reports import build_report_data, render_report_html
+
+    tok = (
+        OwnerReportToken.objects.select_related(
+            "mandate__property", "mandate__owner_contact", "mandate__agency"
+        )
+        .filter(token=token)
+        .first()
+    )
+    if tok is None or not tok.is_valid:
+        raise HttpError(404, "This owner link is invalid or has expired.")
+
+    tok.access_count = (tok.access_count or 0) + 1
+    tok.last_accessed_at = timezone.now()
+    tok.save(update_fields=["access_count", "last_accessed_at"])
+
+    m = tok.mandate
+    data = build_report_data(m)
+    doc = _latest_report(m)
+    return {
+        "mandate_reference": m.reference,
+        "property_title": m.property.title,
+        "property_reference": m.property.reference,
+        "agency_name": m.agency.name,
+        "owner_name": m.owner_contact.display_name,
+        "period_start": data.period_start.isoformat(),
+        "period_end": data.period_end.isoformat(),
+        "inquiries": data.inquiries,
+        "viewings": data.viewings,
+        "days_on_market": data.days_on_market,
+        "portal_rows": data.portal_rows,
+        "report_html": render_report_html(data),
+        "document_url": (doc.file.url if doc and doc.file else None),
     }

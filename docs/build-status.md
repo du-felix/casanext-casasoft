@@ -22,7 +22,8 @@ Branch `feature/calm-spark` owns **Phases A–D** (Phase E and G skipped; **Phas
 | A2 — Activity auto-logging | ✅ | `apps/contacts/activity.py:log()`; auto-logs viewing create + new `PATCH /viewings/{id}`, lead stage change, message reply. |
 | C0 — Public unauthenticated router | ✅ | `apps/public/api.py` mounted at `/api/public/` **without** `django_auth`; rate-limit util + `resolve_agency`; seams for A4/A5/C1/C2. `GET /api/public/ping` live. |
 | D2 — Open Integration API | ✅ | `/api/v1/*` API-key auth (rejects unauth/session keys, verified 401); webhooks (HMAC, sync+retry); HubSpot/Salesforce/Dynamics/Zapier honest stubs; Settings → Developer tab. ⚠️ new provider rows added to applied seed migration `0002` — present on fresh/test/CI DBs; existing shared dev DB needs a `seed_data --reset` (deferred to avoid clobbering sibling worktrees). |
-| A3, A4, A5, B1, B2 | 🚧 | Wave 2 — in progress. |
+| A4 — Mandates + owner reports | ✅ | `apps/mandates` (Mandate + OwnerReportToken); list/create/patch, `POST /{id}/report` (WeasyPrint via A1, falls back to a valid plain PDF), `POST /{id}/owner-link` mints opaque token; public no-login `GET /api/public/owner-report/{token}` (token = the only credential, rate-limited 30/min, 404 on expiry); `Mandates.tsx` rewired to real API + mutations; 18 seeded mandates. |
+| A3, A5, B1, B2 | 🚧 | Wave 2 — cherry-pick integration in progress. |
 | B3, B4, C1, C2 | ⚪️ | Wave 3 — queued. |
 | D1 | ⚪️ | Wave 4 — queued (server-rendered, needs C1). |
 
