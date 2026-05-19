@@ -5,8 +5,12 @@ function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match[2]) : null
 }
 
+// `/api` in dev (Vite proxies to Django on :8000).
+// In production, set VITE_API_BASE_URL on Vercel to e.g. https://api.casanext.app
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+
 export const api: AxiosInstance = axios.create({
-  baseURL: '/api',
+  baseURL: API_BASE,
   withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 })
