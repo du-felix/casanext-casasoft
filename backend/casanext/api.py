@@ -27,6 +27,8 @@ from apps.contacts.selfservice import router as contact_portal_router
 from apps.tenancies.api import router as tenancies_router
 from apps.tenancies.public_api import rent_public_router
 from apps.website.api import router as website_router
+from apps.leadgen.api import router as leadgen_router
+from apps.leadgen.public_api import leadgen_public_router
 
 api = NinjaAPI(
     title="Casanext API",
@@ -51,6 +53,7 @@ api.add_router("/feed", feed_router)
 api.add_router("/pt", tracking_router)  # A5 campaign open-pixel / click-redirect
 api.add_router("/cp", contact_portal_router)  # E4 DSG contact self-service
 api.add_router("/rent", rent_public_router)  # G5 public vacancies / rental application
+api.add_router("/lp", leadgen_public_router)  # G4 public landing-page render + submit
 
 # All other routers require session auth
 api.add_router("/agencies", agencies_router, auth=django_auth)
@@ -74,3 +77,5 @@ api.add_router("/tenancies", tenancies_router, auth=django_auth)
 api.add_router("/developer", developer_router, auth=django_auth)
 # G3 — agency website builder theme (colour, font, layout, hero copy).
 api.add_router("/website", website_router, auth=django_auth)
+# G4 — owner lead-gen suite (landing pages, magnets, funnels).
+api.add_router("/leadgen", leadgen_router, auth=django_auth)

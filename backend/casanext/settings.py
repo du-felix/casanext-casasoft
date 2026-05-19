@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.projects",
     "apps.website",
     "apps.tenancies",
+    "apps.leadgen",
 ]
 
 MIDDLEWARE = [

@@ -32,6 +32,7 @@ import { Projects } from '@/routes/Projects'
 import { ProjectDetail } from '@/routes/ProjectDetail'
 import { Gateway } from '@/routes/Gateway'
 import { Tenancies } from '@/routes/Tenancies'
+import { Leadgen } from '@/routes/Leadgen'
 import { NotFound } from '@/routes/NotFound'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -241,6 +242,12 @@ const tenanciesRoute = createRoute({
   component: Tenancies,
 })
 
+const leadgenRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/leadgen',
+  component: Leadgen,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -269,6 +276,7 @@ export const routeTree = rootRoute.addChildren([
     tasksRoute,
     mandatesRoute,
     tenanciesRoute,
+    leadgenRoute,
     integrationsRoute,
     gatewayRoute,
     publicationRoute,

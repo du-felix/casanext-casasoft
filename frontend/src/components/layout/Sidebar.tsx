@@ -23,6 +23,7 @@ import {
   FolderOpen,
   Share2,
   KeyRound,
+  Megaphone,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSidebarCollapsed } from '@/lib/sidebar-state'
@@ -70,6 +71,7 @@ export const NAV_SECTIONS = [
   {
     label: 'Admin',
     items: [
+      { to: '/leadgen', label: 'Lead-gen', icon: Megaphone },
       { to: '/integrations', label: 'Integrations', icon: Plug },
       { to: '/reports', label: 'Reports', icon: BarChart3 },
       { to: '/settings', label: 'Settings', icon: SettingsIcon },

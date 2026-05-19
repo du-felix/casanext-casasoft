@@ -17,6 +17,8 @@ urlpatterns = [
     path("api/v1/", v1_api.urls),
     # D1 — server-rendered, crawlable public agency websites (no auth, no React).
     path("a/", include("apps.website.urls")),
+    # G4 — server-rendered public lead-gen landing pages (/a/<slug>/lp/<slug>/).
+    path("", include("apps.leadgen.urls")),
     path("robots.txt", robots_txt, name="robots_txt"),
 ]
 
