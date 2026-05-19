@@ -37,7 +37,13 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
-import { useUpdateProfile, useUpdateAgency, useUpsertAutoResponderRule } from '@/lib/mutations'
+import {
+  useUpdateProfile,
+  useUpdateAgency,
+  useUpsertAutoResponderRule,
+  useWebsiteSettings,
+  useUpdateWebsiteSettings,
+} from '@/lib/mutations'
 import { useIntegrations } from '@/lib/integrations'
 import {
   useCapabilities,
@@ -54,13 +60,22 @@ import {
 } from '@/lib/developer'
 import { IntegrationGate } from '@/components/IntegrationGate'
 import { api, API_BASE } from '@/lib/api'
-import type { Agency, User as UserT, AutoResponderRule, MessageTemplate } from '@/lib/types'
+import type {
+  Agency,
+  User as UserT,
+  AutoResponderRule,
+  MessageTemplate,
+  WebsiteSettings as WebsiteSettingsT,
+  WebsiteFaqItem,
+  PropertyListItem,
+} from '@/lib/types'
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'agency', label: 'Agency', icon: Building },
   { id: 'team', label: 'Team', icon: Users },
   { id: 'branding', label: 'Branding', icon: Palette },
+  { id: 'website', label: 'Public website', icon: Globe },
   { id: 'email', label: 'Email & Calendar', icon: Mail },
   { id: 'templates', label: 'Templates', icon: Tag },
   { id: 'languages', label: 'Languages', icon: Globe },
@@ -107,6 +122,7 @@ export function Settings() {
           {tab === 'agency' && <AgencyTab />}
           {tab === 'team' && <TeamTab />}
           {tab === 'branding' && <BrandingTab />}
+          {tab === 'website' && <WebsiteTab />}
           {tab === 'email' && <EmailTab />}
           {tab === 'templates' && <TemplatesTab />}
           {tab === 'languages' && <LanguagesTab />}
@@ -1469,6 +1485,266 @@ function SecurityTab() {
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+/**
+ * D1 — Public GEO website. Toggle the server-rendered, crawlable agency site
+ * on, pick which listings are public, preview it, and read the honest
+ * custom-domain note. The site itself is real server-rendered Django HTML
+ * (apps/website) at /a/<slug>/ — this tab only configures it.
+ */
+function WebsiteTab() {
+  const settingsQ = useWebsiteSettings()
+  const update = useUpdateWebsiteSettings()
+  const propsQ = useQuery({
+    queryKey: ['properties', { status: 'active', forWebsite: true }],
+    queryFn: async () =>
+      (
+        await api.get<{ items: PropertyListItem[]; count: number }>('/properties/', {
+          params: { status: 'active', limit: '200' },
+        })
+      ).data,
+  })
+
+  const [form, setForm] = useState<Partial<WebsiteSettingsT>>({})
+  useEffect(() => {
+    if (settingsQ.data) setForm(settingsQ.data)
+  }, [settingsQ.data])
+
+  function set<K extends keyof WebsiteSettingsT>(k: K, v: any) {
+    setForm((s) => ({ ...s, [k]: v }))
+  }
+
+  const faq: WebsiteFaqItem[] = form.faq_json ?? []
+  const selectedIds = new Set(form.selected_property_ids ?? [])
+
+  // The site is served by the Django backend at the domain root, NOT under
+  // /api. In dev that is :8000; in prod it is the backend origin. Build a
+  // best-effort absolute link and always show the raw path too.
+  const path = settingsQ.data?.public_url_path ?? ''
+  const previewUrl = path
+    ? API_BASE.startsWith('http')
+      ? API_BASE.replace(/\/api\/?$/, '') + path
+      : `${window.location.protocol}//${window.location.hostname}:8000${path}`
+    : ''
+
+  if (settingsQ.isLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6 text-sm text-muted-foreground">Loading…</CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Public website</CardTitle>
+          <CardDescription>
+            A server-rendered, crawlable site at <code className="font-mono text-xs">{path || '/a/<slug>/'}</code> —
+            built for LLM citation (schema.org JSON-LD, a JSON feed and an llms.txt index).
+            The CRM SPA stays private; this is a separate public surface.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="flex items-center justify-between rounded-md border p-4">
+            <div>
+              <div className="font-medium">Publish website</div>
+              <div className="text-xs text-muted-foreground">
+                When off, every public page returns 404 — nothing is exposed until you opt in.
+              </div>
+            </div>
+            <Switch
+              checked={!!form.enabled}
+              onCheckedChange={(v) => set('enabled', v)}
+            />
+          </div>
+
+          {form.enabled && previewUrl && (
+            <div className="flex items-center justify-between rounded-md border border-[var(--clay)]/30 bg-[var(--clay-soft)] p-4">
+              <div className="min-w-0">
+                <div className="font-medium">Live preview</div>
+                <div className="truncate text-xs text-muted-foreground">{previewUrl}</div>
+              </div>
+              <Button asChild variant="outline">
+                <a href={previewUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="mr-2 h-4 w-4" /> Open
+                </a>
+              </Button>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <Label>Headline</Label>
+            <Input
+              value={form.headline ?? ''}
+              onChange={(e) => set('headline', e.target.value)}
+              placeholder="e.g. Boutique brokerage for lakeside Zürich"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>About the agency (public bio)</Label>
+            <Textarea
+              rows={5}
+              value={form.bio ?? ''}
+              onChange={(e) => set('bio', e.target.value)}
+              placeholder="Shown on the landing page and emitted as RealEstateAgent JSON-LD."
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Which listings are public</CardTitle>
+          <CardDescription>
+            Only <strong>active</strong> listings are ever published, regardless of mode.
+            {typeof settingsQ.data?.public_listing_count === 'number' && (
+              <> Currently <strong>{settingsQ.data.public_listing_count}</strong> would be live.</>
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Select
+            value={form.listing_mode ?? 'all_active'}
+            onValueChange={(v) => set('listing_mode', v)}
+          >
+            <SelectTrigger className="w-full sm:w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all_active">All active listings</SelectItem>
+              <SelectItem value="selected">Only selected listings</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {form.listing_mode === 'selected' && (
+            <div className="max-h-72 space-y-1 overflow-auto rounded-md border p-2">
+              {(propsQ.data?.items ?? []).map((p) => (
+                <label
+                  key={p.id}
+                  className="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 text-sm hover:bg-accent/50"
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[var(--clay)]"
+                    checked={selectedIds.has(p.id)}
+                    onChange={(e) => {
+                      const next = new Set(selectedIds)
+                      if (e.target.checked) next.add(p.id)
+                      else next.delete(p.id)
+                      set('selected_property_ids', Array.from(next))
+                    }}
+                  />
+                  <span className="font-mono text-xs text-muted-foreground">{p.reference}</span>
+                  <span className="truncate">{p.title}</span>
+                </label>
+              ))}
+              {propsQ.data && propsQ.data.items.length === 0 && (
+                <div className="px-2 py-3 text-sm text-muted-foreground">
+                  No active listings yet.
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>FAQ</CardTitle>
+          <CardDescription>
+            Each Q/A is rendered as a semantic FAQ block and as FAQPage JSON-LD —
+            LLMs cite question/answer pairs verbatim.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {faq.map((item, i) => (
+            <div key={i} className="space-y-2 rounded-md border p-3">
+              <Input
+                value={item.q}
+                placeholder="Question"
+                onChange={(e) => {
+                  const next = faq.slice()
+                  next[i] = { ...next[i], q: e.target.value }
+                  set('faq_json', next)
+                }}
+              />
+              <Textarea
+                rows={2}
+                value={item.a}
+                placeholder="Answer"
+                onChange={(e) => {
+                  const next = faq.slice()
+                  next[i] = { ...next[i], a: e.target.value }
+                  set('faq_json', next)
+                }}
+              />
+              <div className="flex justify-end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    set('faq_json', faq.filter((_, j) => j !== i))
+                  }
+                >
+                  <Trash2 className="mr-2 h-4 w-4" /> Remove
+                </Button>
+              </div>
+            </div>
+          ))}
+          <Button
+            variant="outline"
+            onClick={() => set('faq_json', [...faq, { q: '', a: '' }])}
+          >
+            <Plus className="mr-2 h-4 w-4" /> Add question
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Custom domain</CardTitle>
+          <CardDescription>
+            Point your own domain at the site. DNS is documented below; automatic
+            TLS / certificate provisioning is out of scope for now — set this up
+            with your hosting provider.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="space-y-2">
+            <Label>Domain</Label>
+            <Input
+              value={form.custom_domain ?? ''}
+              onChange={(e) => set('custom_domain', e.target.value)}
+              placeholder="immobilien.example.ch"
+            />
+          </div>
+          <div className="rounded-md border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+            <div className="mb-1 font-medium text-foreground">DNS record</div>
+            Add a <span className="font-mono">CNAME</span> for{' '}
+            <span className="font-mono">{form.custom_domain || 'immobilien.example.ch'}</span> →{' '}
+            <span className="font-mono">app.casanext.example</span>.
+            Honest note: we serve the HTML and resolve the domain to the right agency,
+            but TLS termination for a custom hostname is not automated in this build —
+            terminate TLS at your CDN/proxy and forward to the app.
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end">
+        <Button
+          className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+          disabled={update.isPending}
+          onClick={() => update.mutate(form)}
+        >
+          <Save className="mr-2 h-4 w-4" />
+          {update.isPending ? 'Saving…' : 'Save changes'}
+        </Button>
+      </div>
+    </div>
   )
 }
 

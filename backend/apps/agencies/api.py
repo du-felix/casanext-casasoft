@@ -82,6 +82,78 @@ def update_my_agency(request: HttpRequest, payload: AgencyUpdateIn):
     return agency
 
 
+# ---------------------------------------------------------------------------
+# D1 — Public GEO website settings. The website itself is server-rendered
+# Django (``apps.website``); these authenticated endpoints back the in-app
+# "Public website" Settings tab. They live on the already-mounted agencies
+# router (``casanext/api.py`` is in the D1 no-touch path), scoped to the
+# caller's own agency exactly like ``/agencies/me``.
+# ---------------------------------------------------------------------------
+
+
+class WebsiteSettingsOut(Schema):
+    enabled: bool
+    headline: str
+    bio: str
+    faq_json: list
+    listing_mode: str
+    selected_property_ids: list
+    custom_domain: str
+    public_listing_count: int
+    public_url_path: str  # e.g. "/a/<slug>/" — UI builds the preview link
+
+
+class WebsiteSettingsIn(Schema):
+    enabled: bool | None = None
+    headline: str | None = None
+    bio: str | None = None
+    faq_json: list | None = None
+    listing_mode: str | None = None
+    selected_property_ids: list | None = None
+    custom_domain: str | None = None
+
+
+def _website_payload(agency, ws) -> dict:
+    return {
+        "enabled": ws.enabled,
+        "headline": ws.headline,
+        "bio": ws.bio,
+        "faq_json": ws.faq_json or [],
+        "listing_mode": ws.listing_mode,
+        "selected_property_ids": ws.selected_property_ids or [],
+        "custom_domain": ws.custom_domain,
+        "public_listing_count": ws.public_property_queryset().count(),
+        "public_url_path": f"/a/{agency.slug}/",
+    }
+
+
+@router.get("/website-settings", response=WebsiteSettingsOut)
+def get_website_settings(request: HttpRequest):
+    from apps.website.models import WebsiteSettings
+
+    agency = get_object_or_404(Agency, pk=request.user.agency_id)
+    ws = WebsiteSettings.for_agency(agency)
+    return _website_payload(agency, ws)
+
+
+@router.patch("/website-settings", response=WebsiteSettingsOut)
+def update_website_settings(request: HttpRequest, payload: WebsiteSettingsIn):
+    from apps.website.models import WebsiteSettings
+
+    agency = get_object_or_404(Agency, pk=request.user.agency_id)
+    ws = WebsiteSettings.for_agency(agency)
+    data = payload.dict(exclude_unset=True)
+    if "listing_mode" in data and data["listing_mode"] not in (
+        WebsiteSettings.LISTING_MODE_ALL,
+        WebsiteSettings.LISTING_MODE_SELECTED,
+    ):
+        data.pop("listing_mode")
+    for k, v in data.items():
+        setattr(ws, k, v)
+    ws.save()
+    return _website_payload(agency, ws)
+
+
 @router.get("/{agency_id}", response=AgencyOut)
 def get_agency(request: HttpRequest, agency_id: int):
     return get_object_or_404(Agency, pk=agency_id)
