@@ -1,5 +1,7 @@
 """Communications API — templates, messages, campaigns, inbox."""
 
+from datetime import timedelta
+
 from django.db.models import Q
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
@@ -8,6 +10,7 @@ from ninja import Router, Schema
 from ninja.errors import HttpError
 from ninja.pagination import LimitOffsetPagination, paginate
 
+from .ingest import ingest
 from .models import Campaign, EmailMessage, Message, MessageTemplate
 
 router = Router(tags=["communications"])
@@ -192,6 +195,44 @@ def inbox_counts(request: HttpRequest):
         "sent": qs.filter(folder="sent").count(),
         "archived": qs.filter(folder="archived").count(),
     }
+
+
+class ScanIn(Schema):
+    # How far back to mine. Default 1 year for the "live-ish" sync; the deep
+    # archive scan (mgmt command) uses 10y.
+    since_days: int = 365
+
+
+class ScanOut(Schema):
+    fetched: int
+    created: int
+    duplicates: int
+    contacts_linked: int
+    contacts_created: int
+    recovered: int
+    classified: int
+    errors: list[str]
+
+
+@router.post("/inbox/scan", response=ScanOut)
+def scan_inbox(request: HttpRequest, payload: ScanIn = ScanIn()):  # noqa: B008
+    """Pull the connected IMAP mailbox, classify + link, and recover dormant
+    contacts/leads. Synchronous for the demo (Celery is a later seam).
+
+    Honest: if no IMAP credential is configured this returns errors=[...]
+    rather than pretending it scanned anything.
+    """
+    agency_id = getattr(request.user, "agency_id", None)
+    if not agency_id:
+        raise HttpError(400, "No agency on the current user.")
+    from apps.agencies.models import Agency
+
+    agency = Agency.objects.filter(id=agency_id).first()
+    if agency is None:
+        raise HttpError(404, "Agency not found.")
+    since = timezone.now() - timedelta(days=max(1, payload.since_days))
+    result = ingest(agency, since=since, recover=True)
+    return result.as_dict()
 
 
 @router.get("/inbox/{message_id}", response=InboxDetail)

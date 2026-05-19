@@ -26,7 +26,14 @@ from apps.integrations.adapters import get_adapter
 from apps.integrations.models import IntegrationCredential
 from .matching import compute_matches, explanations
 from .models import AIRequestLog, MatchSuggestion
-from .prompts import DRAFT_EXPOSE, EXTRACT_LISTING, LISTING_FROM_MEDIA, SMART_REPLY, TRANSLATE
+from .prompts import (
+    DRAFT_EXPOSE,
+    EXTRACT_LISTING,
+    LISTING_FROM_MEDIA,
+    SMART_REPLY,
+    TRANSLATE,
+    VOICE_ACTIONS,
+)
 from .services import chat, resolve_client
 
 router = Router(tags=["ai"])
@@ -249,8 +256,20 @@ def extract_listing_pdf(request: HttpRequest, file: UploadedFile = File(...)):
 # never fabricate or alter visual evidence of a property.
 
 
+class VoiceAction(Schema):
+    type: str  # "viewing" | "task" | "note"
+    title: str
+    detail: str = ""
+    when: str | None = None
+    property_ref: str | None = None
+
+
 class TranscriptOut(Schema):
     transcript: str
+    # Parsed follow-up actions extracted from the memo. PREVIEWED ONLY — the
+    # frontend renders these as chips with explicit "apply" buttons; nothing is
+    # written to the DB until the broker confirms via /ai/voice-actions/apply.
+    actions: list[VoiceAction] = []
 
 
 def _whisper_config(agency_id: int | None) -> dict | None:
@@ -294,12 +313,65 @@ def _transcribe(agency_id: int | None, audio_bytes: bytes, filename: str) -> str
         raise HttpError(501, str(e))
 
 
+def _extract_voice_actions(request: HttpRequest, transcript: str) -> list[dict]:
+    """Best-effort: run the configured LLM to pull follow-up actions out of a
+    transcript. Returns [] (never raises) when AI is unconfigured or errors —
+    voice transcription must still succeed without the action layer."""
+    if not transcript.strip():
+        return []
+    resolved = resolve_client(getattr(request.user, "agency_id", None))
+    if resolved is None:
+        return []
+    today = timezone.now().strftime("%Y-%m-%d (%A)")
+    try:
+        content, meta = chat(
+            resolved,
+            messages=[
+                {"role": "system", "content": VOICE_ACTIONS},
+                {"role": "user", "content": f"Today: {today}\n\nMemo transcript:\n---\n{transcript[:8000]}\n---"},
+            ],
+            max_tokens=600,
+            temperature=0.1,
+            response_format={"type": "json_object"},
+        )
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError:
+            start, end = content.find("{"), content.rfind("}")
+            parsed = json.loads(content[start : end + 1]) if start >= 0 < end else {}
+        _log(request, "voice-actions", meta)
+        actions = parsed.get("actions") or []
+        clean: list[dict] = []
+        for a in actions[:12]:
+            if not isinstance(a, dict):
+                continue
+            atype = a.get("type")
+            if atype not in ("viewing", "task", "note"):
+                continue
+            clean.append(
+                {
+                    "type": atype,
+                    "title": str(a.get("title") or "").strip()[:200],
+                    "detail": str(a.get("detail") or "").strip()[:400],
+                    "when": (a.get("when") or None),
+                    "property_ref": (a.get("property_ref") or None),
+                }
+            )
+        return clean
+    except Exception as e:  # noqa: BLE001
+        _log(request, "voice-actions", {}, ok=False, error=f"{type(e).__name__}: {e}")
+        return []
+
+
 @router.post("/voice-transcribe", response=TranscriptOut)
 def voice_transcribe(request: HttpRequest, file: UploadedFile = File(...)):
-    """Transcribe an uploaded audio clip (voice note) to text via Whisper.
+    """Transcribe an uploaded audio clip (voice note) to text via Whisper, then
+    best-effort extract follow-up action chips with the configured LLM.
 
-    Replaces the prior 501 stub for voice. Honest: if no Whisper/OpenAI key is
-    configured for the agency, returns a real 501 rather than faking text.
+    Honest: if no Whisper/OpenAI key is configured for the agency, returns a
+    real 501 rather than faking text. The action layer is additive — if AI
+    isn't configured the transcript still returns, just with `actions: []`.
+    Actions are previewed only; nothing is persisted here.
     """
     agency_id = getattr(request.user, "agency_id", None)
     audio = file.read()
@@ -308,12 +380,133 @@ def voice_transcribe(request: HttpRequest, file: UploadedFile = File(...)):
     try:
         transcript = _transcribe(agency_id, audio, file.name or "audio.m4a")
         _log(request, "voice-transcribe", {"source": "whisper"})
-        return {"transcript": transcript}
+        actions = _extract_voice_actions(request, transcript)
+        return {"transcript": transcript, "actions": actions}
     except HttpError:
         raise
     except Exception as e:  # noqa: BLE001
         _log(request, "voice-transcribe", {}, ok=False, error=f"{type(e).__name__}: {e}")
         raise HttpError(502, f"Transcription error: {e}")
+
+
+class ApplyVoiceActionIn(Schema):
+    type: str  # "viewing" | "task" | "note"
+    title: str
+    detail: str = ""
+    when: str | None = None
+    property_ref: str | None = None
+    contact_id: int | None = None
+
+
+class ApplyVoiceActionOut(Schema):
+    kind: str  # what was created: "viewing" | "task" | "activity"
+    id: int
+    label: str
+
+
+def _resolve_property_ref(agency_id: int | None, ref: str | None):
+    """Loosely resolve a spoken property reference to a Property. Matches the
+    reference code first, then a city/title contains. Returns None if unsure —
+    we never guess-attach the wrong listing."""
+    if not ref or not agency_id:
+        return None
+    from apps.properties.models import Property
+
+    qs = Property.objects.filter(agency_id=agency_id)
+    p = qs.filter(reference=ref).first()
+    if p:
+        return p
+    return (
+        qs.filter(title__icontains=ref).first()
+        or qs.filter(city__icontains=ref).first()
+    )
+
+
+@router.post("/voice-actions/apply", response=ApplyVoiceActionOut)
+def apply_voice_action(request: HttpRequest, payload: ApplyVoiceActionIn):
+    """Persist ONE previewed voice action the broker explicitly chose to apply.
+
+    - viewing → a Viewing (scheduled at `when` if parseable, else +1 day 10:00)
+    - task    → a Task (due at `when` if parseable)
+    - note    → a ContactActivity (kind=note) when a contact is known, else a Task
+    """
+    from django.utils.dateparse import parse_datetime
+
+    agency_id = getattr(request.user, "agency_id", None)
+    if not agency_id:
+        raise HttpError(400, "No agency on the current user.")
+    when_dt = parse_datetime(payload.when) if payload.when else None
+    if when_dt is not None and timezone.is_naive(when_dt):
+        when_dt = timezone.make_aware(when_dt, timezone.get_current_timezone())
+    prop = _resolve_property_ref(agency_id, payload.property_ref)
+
+    if payload.type == "viewing":
+        from apps.viewings.models import Viewing
+
+        if prop is None:
+            raise HttpError(
+                422,
+                "Couldn't match the spoken property to a listing — open the property and add the viewing there.",
+            )
+        scheduled = when_dt or (timezone.now() + timedelta(days=1)).replace(
+            hour=10, minute=0, second=0, microsecond=0
+        )
+        v = Viewing.objects.create(
+            agency_id=agency_id,
+            agent=request.user,
+            property=prop,
+            contact_id=payload.contact_id,
+            scheduled_at=scheduled,
+            internal_notes=payload.detail or payload.title,
+        )
+        return {"kind": "viewing", "id": v.id, "label": f"Viewing · {prop.title}"}
+
+    if payload.type == "task":
+        from apps.tasks.models import Task
+
+        t = Task.objects.create(
+            agency_id=agency_id,
+            created_by=request.user,
+            assigned_to=request.user,
+            title=payload.title[:200],
+            description=payload.detail,
+            due_at=when_dt,
+            related_property=prop,
+            related_contact_id=payload.contact_id,
+        )
+        return {"kind": "task", "id": t.id, "label": f"Task · {t.title}"}
+
+    if payload.type == "note":
+        if payload.contact_id:
+            from apps.contacts.models import Contact, ContactActivity
+
+            c = Contact.objects.filter(id=payload.contact_id, agency_id=agency_id).first()
+            if not c:
+                raise HttpError(404, "Contact not found.")
+            a = ContactActivity.objects.create(
+                contact=c,
+                user=request.user,
+                kind=ContactActivity.Kind.NOTE,
+                title=payload.title[:200],
+                body=payload.detail,
+                related_property=prop,
+                occurred_at=timezone.now(),
+            )
+            return {"kind": "activity", "id": a.id, "label": f"Note · {c.display_name}"}
+        # No contact context → keep it actionable as a Task rather than dropping it.
+        from apps.tasks.models import Task
+
+        t = Task.objects.create(
+            agency_id=agency_id,
+            created_by=request.user,
+            assigned_to=request.user,
+            title=payload.title[:200],
+            description=payload.detail,
+            related_property=prop,
+        )
+        return {"kind": "task", "id": t.id, "label": f"Note → Task · {t.title}"}
+
+    raise HttpError(400, f"Unknown action type {payload.type!r}.")
 
 
 @router.post("/listing-from-video", response=ExtractOut)

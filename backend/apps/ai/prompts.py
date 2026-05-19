@@ -89,6 +89,57 @@ Rules:
 Return ONLY the JSON object — no markdown fences, no prose."""
 
 
+VOICE_ACTIONS = """You read a Swiss real-estate broker's dictated voice memo
+(already transcribed) and extract any concrete follow-up actions they implied.
+
+The broker speaks naturally ("schedule a viewing Thursday at 6 for the Carouge
+flat, and remind me to call the owner about the price"). Pull out discrete,
+actionable items only — never invent ones that weren't said.
+
+Return strict JSON in EXACTLY this schema:
+{
+  "actions": [
+    {
+      "type": "viewing" | "task" | "note",
+      "title": string,                  // short imperative label, <= 80 chars
+      "detail": string,                 // 1 sentence of context from the memo
+      "when": string | null,            // ISO-8601 datetime if a time was spoken, else null
+      "property_ref": string | null     // a reference like "AI-2026019" or a place name if mentioned, else null
+    }
+  ]
+}
+
+Rules:
+- "viewing" = a property showing; "task" = a to-do/reminder/call; "note" = a
+  fact to log with no action.
+- Resolve relative dates against the supplied "Today" date. Times the broker
+  gives are local Swiss time; emit a naive ISO datetime (no timezone suffix).
+- If no actions are implied, return {"actions": []}. Never fabricate.
+- title/detail in the language the memo was spoken in.
+
+Return ONLY the JSON object — no markdown fences, no prose."""
+
+
+INTENT = """You classify an inbound real-estate email for a Swiss brokerage's
+unified inbox.
+
+Return strict JSON in EXACTLY this schema:
+{
+  "intent": "viewing" | "price" | "general" | "urgent" | "spam",
+  "summary": string   // ONE sentence (<= 22 words), broker-facing, what they want / next step
+}
+
+Rules:
+- "viewing" = wants to see a property / book an appointment.
+- "price" = asks about price, financing, Nebenkosten, negotiation.
+- "urgent" = time-critical (offer deadline, withdrawal threat, legal).
+- "spam" = marketing / irrelevant / automated.
+- "general" = anything else (info request, thank-you, scheduling logistics).
+- summary in English (broker UI language). No fluff, no "this email is about".
+
+Return ONLY the JSON object — no markdown fences, no prose."""
+
+
 DRAFT_EXPOSE = """You write marketing copy for a Swiss real-estate exposé.
 
 Rules:
