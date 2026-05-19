@@ -20,6 +20,10 @@ import {
   FileSignature,
   Home,
   Plug,
+  FolderOpen,
+  Share2,
+  KeyRound,
+  Megaphone,
   Bot,
   MessageSquare,
   TrendingUp,
@@ -46,8 +50,10 @@ export const NAV_SECTIONS = [
     label: 'Listings',
     items: [
       { to: '/properties', label: 'Properties', icon: Building2 },
+      { to: '/projects', label: 'Projects', icon: FolderOpen },
       { to: '/smart-listing', label: 'Smart pages', icon: Wand2 },
       { to: '/publication', label: 'Portals', icon: Globe },
+      { to: '/gateway', label: 'Gateway', icon: Share2 },
     ],
   },
   {
@@ -67,11 +73,13 @@ export const NAV_SECTIONS = [
       { to: '/documents', label: 'Documents', icon: FileText },
       { to: '/tasks', label: 'Tasks', icon: ListTodo },
       { to: '/mandates', label: 'Mandates', icon: FileSignature },
+      { to: '/tenancies', label: 'Tenancies', icon: KeyRound },
     ],
   },
   {
     label: 'Admin',
     items: [
+      { to: '/leadgen', label: 'Lead-gen', icon: Megaphone },
       { to: '/integrations', label: 'Integrations', icon: Plug },
       { to: '/compliance', label: 'Compliance', icon: ShieldCheck },
       { to: '/insights', label: 'Insights', icon: LineChart },

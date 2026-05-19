@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertCircle, CheckCircle2, Lock, RefreshCw } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Lock, RefreshCw, Share2 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
+import { IntegrationGate } from '@/components/IntegrationGate'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -15,6 +16,7 @@ export function Publication() {
   const { data: integrations = [] } = useIntegrations()
 
   const portalProviders = integrations.filter((i) => i.kind === 'portal')
+  const socialProviders = integrations.filter((i) => i.kind === 'social')
 
   const syncAll = useMutation({
     mutationFn: async () => (await api.post('/integrations/portals/sync-all')).data,
@@ -159,6 +161,58 @@ export function Publication() {
           </Card>
         )}
       </div>
+
+      {/* Social channels — C2 */}
+      {socialProviders.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Share2 className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-sm font-medium tracking-tight">Social channels</h2>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            {socialProviders.map((channel) => {
+              const configured = channel.status === 'configured'
+              return (
+                <IntegrationGate key={channel.slug} provider={channel.slug} mode="panel">
+                  <Card key={channel.slug}>
+                    <CardHeader className="pb-3">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted text-sm font-semibold uppercase">
+                            {channel.name.slice(0, 2)}
+                          </div>
+                          <div>
+                            <CardTitle className="text-base">{channel.name}</CardTitle>
+                            <CardDescription className="flex items-center gap-1.5">
+                              {configured ? (
+                                <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+                                  Connected
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline">Not configured</Badge>
+                              )}
+                              <Badge variant="outline" className="text-[10px]">
+                                <Lock className="mr-1 h-2.5 w-2.5" />
+                                OAuth
+                              </Badge>
+                            </CardDescription>
+                          </div>
+                        </div>
+                        <Button asChild variant="outline" size="sm">
+                          <a href={`/integrations?slug=${channel.slug}`}>Configure</a>
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-xs text-muted-foreground">{channel.description}</p>
+                    </CardContent>
+                  </Card>
+                </IntegrationGate>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -5,6 +5,13 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 from ninja.pagination import LimitOffsetPagination, paginate
 
+try:
+    from apps.openapi.events import emit as emit_webhook
+except Exception:  # noqa: BLE001 — webhook emission is best-effort
+
+    def emit_webhook(*args, **kwargs):  # type: ignore[misc]
+        return None
+
 from .models import Viewing
 
 router = Router(tags=["viewings"])
@@ -98,7 +105,64 @@ def create_viewing(request: HttpRequest, payload: ViewingIn):
         agent=request.user,
         **payload.dict(),
     )
+    _log_viewing_activity(
+        v,
+        title=f"Viewing scheduled — {v.scheduled_at:%Y-%m-%d %H:%M}",
+        user=request.user,
+    )
+    out = _viewing_dict(v)
+    emit_webhook(v.agency_id, "viewing.created", out)
+    return out
+
+
+class ViewingStatusUpdate(Schema):
+    status: str | None = None
+    outcome: str | None = None
+    feedback: str | None = None
+
+
+@router.patch("/{viewing_id}", response=ViewingOut)
+def update_viewing(request: HttpRequest, viewing_id: int, payload: ViewingStatusUpdate):
+    """Update a viewing's status / outcome / feedback and auto-log it on the
+    contact timeline."""
+    v = get_object_or_404(
+        Viewing.objects.select_related("property", "contact", "agent"), pk=viewing_id
+    )
+    changed = []
+    for field in ("status", "outcome", "feedback"):
+        value = getattr(payload, field)
+        if value is not None and value != getattr(v, field):
+            setattr(v, field, value)
+            changed.append(field)
+    if changed:
+        v.save(update_fields=[*changed, "updated_at"])
+        prop = v.property.title if v.property else v.property_id
+        bits = []
+        if "status" in changed:
+            bits.append(f"status → {v.get_status_display()}")
+        if "outcome" in changed and v.outcome:
+            bits.append(f"outcome → {v.get_outcome_display()}")
+        _log_viewing_activity(
+            v,
+            title=f"Viewing updated — {prop}",
+            body="; ".join(bits) or (v.feedback or ""),
+            user=request.user,
+        )
     return _viewing_dict(v)
+
+
+def _log_viewing_activity(v: Viewing, *, title: str, body: str = "", user=None) -> None:
+    from apps.contacts.activity import log
+
+    log(
+        contact_id=v.contact_id,
+        kind="viewing",
+        title=title,
+        body=body,
+        related_property=v.property_id,
+        occurred_at=v.scheduled_at,
+        user=user,
+    )
 
 
 def _viewing_dict(v: Viewing) -> dict:

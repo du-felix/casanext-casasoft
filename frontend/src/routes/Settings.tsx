@@ -16,6 +16,12 @@ import {
   Tag,
   Save,
   Plus,
+  Code2,
+  Copy,
+  Check,
+  Trash2,
+  ExternalLink,
+  Bot,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -30,10 +36,11 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
-import { useUpdateProfile, useUpdateAgency } from '@/lib/mutations'
+import { useUpdateProfile, useUpdateAgency, use2FAEnroll, use2FAVerify, use2FADisable, useRenameTag, useMergeTags, useDeleteTag, useCreateApiKey, useRevokeApiKey, useCreateWebhook, useDeleteWebhook, useSaveWebsiteTheme, useUpsertAutoResponderRule } from '@/lib/mutations'
 import { useIntegrations } from '@/lib/integrations'
+import { IntegrationGate } from '@/components/IntegrationGate'
 import { api } from '@/lib/api'
-import type { Agency, User as UserT } from '@/lib/types'
+import type { Agency, User as UserT, AutoResponderRule, MessageTemplate } from '@/lib/types'
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -42,11 +49,15 @@ const TABS = [
   { id: 'branding', label: 'Branding', icon: Palette },
   { id: 'email', label: 'Email & Calendar', icon: Mail },
   { id: 'templates', label: 'Templates', icon: Tag },
+  { id: 'tags', label: 'Tags', icon: Tag },
   { id: 'languages', label: 'Languages', icon: Globe },
   { id: 'integrations', label: 'Integrations', icon: Plug },
   { id: 'ai', label: 'AI', icon: Sparkles },
+  { id: 'autoresponder', label: 'Auto-responder', icon: Bot },
+  { id: 'website', label: 'Public website', icon: Globe },
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security', icon: Shield },
+  { id: 'developer', label: 'Developer', icon: Code2 },
 ]
 
 export function Settings() {
@@ -86,11 +97,15 @@ export function Settings() {
           {tab === 'branding' && <BrandingTab />}
           {tab === 'email' && <EmailTab />}
           {tab === 'templates' && <TemplatesTab />}
+          {tab === 'tags' && <TagsTab />}
           {tab === 'languages' && <LanguagesTab />}
           {tab === 'integrations' && <IntegrationsTab />}
           {tab === 'ai' && <AITab />}
+          {tab === 'autoresponder' && <AutoResponderTab />}
+          {tab === 'website' && <WebsiteThemeTab />}
           {tab === 'billing' && <BillingTab />}
           {tab === 'security' && <SecurityTab />}
+          {tab === 'developer' && <DeveloperTab />}
         </div>
       </div>
     </div>
@@ -884,6 +899,317 @@ function AITab() {
   )
 }
 
+interface WebsiteThemeData {
+  accent: string
+  palette_json: Record<string, unknown>
+  font: string
+  layout: string
+  hero_copy: string
+  updated_at: string | null
+}
+
+function WebsiteThemeTab() {
+  const themeQ = useQuery({
+    queryKey: ['website', 'theme'],
+    queryFn: async () => (await api.get<WebsiteThemeData>('/website/theme')).data,
+  })
+  const agencyQ = useQuery({
+    queryKey: ['agency'],
+    queryFn: async () => (await api.get<Agency>('/agencies/me')).data,
+  })
+  const save = useSaveWebsiteTheme()
+
+  const [form, setForm] = useState<Omit<WebsiteThemeData, 'updated_at'>>({
+    accent: '',
+    palette_json: {},
+    font: 'geist',
+    layout: 'grid',
+    hero_copy: '',
+  })
+
+  useEffect(() => {
+    if (themeQ.data) {
+      setForm({
+        accent: themeQ.data.accent,
+        palette_json: themeQ.data.palette_json,
+        font: themeQ.data.font,
+        layout: themeQ.data.layout,
+        hero_copy: themeQ.data.hero_copy,
+      })
+    }
+  }, [themeQ.data])
+
+  function set<K extends keyof typeof form>(k: K, v: any) {
+    setForm((s) => ({ ...s, [k]: v }))
+  }
+
+  const agencySlug = agencyQ.data?.slug
+  const previewUrl = agencySlug ? `/a/${agencySlug}/` : null
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Globe className="h-5 w-5 text-[var(--clay)]" /> Public website theme
+        </CardTitle>
+        <CardDescription>
+          Customise the look of your agency's public listing site. Changes apply
+          immediately to the server-rendered pages at{' '}
+          {previewUrl ? (
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[var(--clay)] hover:underline"
+            >
+              /a/{agencySlug}/
+            </a>
+          ) : (
+            '/a/&lt;slug&gt;/'
+          )}
+          .
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {themeQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+
+        {/* Accent colour */}
+        <div className="space-y-2">
+          <Label htmlFor="theme-accent">Accent colour</Label>
+          <div className="flex gap-2">
+            <Input
+              id="theme-accent"
+              placeholder="#4F46E5 — leave empty to use the Casanext violet default"
+              value={form.accent}
+              onChange={(e) => set('accent', e.target.value)}
+              className="font-mono text-sm"
+            />
+            <div
+              className="h-9 w-9 rounded-md border"
+              style={{ background: form.accent || 'oklch(0.56 0.21 285)' }}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Hex colour, e.g. #4F46E5. Leave empty to use the Casanext default violet.
+          </p>
+        </div>
+
+        <Separator />
+
+        {/* Font */}
+        <div className="space-y-2">
+          <Label htmlFor="theme-font">Font</Label>
+          <Select value={form.font} onValueChange={(v) => set('font', v)}>
+            <SelectTrigger id="theme-font">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="geist">Geist (default)</SelectItem>
+              <SelectItem value="inter">Inter</SelectItem>
+              <SelectItem value="dm_sans">DM Sans</SelectItem>
+              <SelectItem value="lato">Lato</SelectItem>
+              <SelectItem value="open_sans">Open Sans</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Layout */}
+        <div className="space-y-2">
+          <Label htmlFor="theme-layout">Listing layout</Label>
+          <Select value={form.layout} onValueChange={(v) => set('layout', v)}>
+            <SelectTrigger id="theme-layout">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="grid">Listing grid</SelectItem>
+              <SelectItem value="masonry">Masonry</SelectItem>
+              <SelectItem value="map_split">Map + list split</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Separator />
+
+        {/* Hero copy */}
+        <div className="space-y-2">
+          <Label htmlFor="theme-hero">Hero headline</Label>
+          <Input
+            id="theme-hero"
+            placeholder="Your trusted real estate partner in Zurich"
+            value={form.hero_copy}
+            maxLength={300}
+            onChange={(e) => set('hero_copy', e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Short tagline shown on the public landing page. Max 300 characters.{' '}
+            {form.hero_copy.length > 0 && (
+              <span className={form.hero_copy.length > 280 ? 'text-amber-600' : ''}>
+                {form.hero_copy.length}/300
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between pt-2">
+          {previewUrl ? (
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm text-[var(--clay)] hover:underline"
+            >
+              Preview public site →
+            </a>
+          ) : (
+            <span />
+          )}
+          <Button
+            disabled={save.isPending}
+            onClick={() => save.mutate(form)}
+            className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+          >
+            <Save className="mr-2 h-4 w-4" />
+            {save.isPending ? 'Saving…' : 'Save theme'}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function AutoResponderTab() {
+  const rulesQ = useQuery({
+    queryKey: ['communications', 'autoresponder-rules'],
+    queryFn: async () =>
+      (await api.get<AutoResponderRule[]>('/communications/autoresponder-rules')).data,
+  })
+  const templatesQ = useQuery({
+    queryKey: ['communications', 'templates'],
+    queryFn: async () =>
+      (await api.get<MessageTemplate[]>('/communications/templates')).data,
+  })
+  const adapterQ = useQuery({
+    queryKey: ['communications', 'email-adapter-status'],
+    queryFn: async () =>
+      (await api.get<{ configured: boolean }>('/communications/email-adapter-status')).data,
+  })
+  const upsert = useUpsertAutoResponderRule()
+  const emailTemplates = (templatesQ.data || []).filter((t) => t.kind === 'email')
+
+  function save(r: AutoResponderRule, patch: Partial<AutoResponderRule>) {
+    const next = { ...r, ...patch }
+    upsert.mutate({
+      intent: next.intent,
+      enabled: next.enabled,
+      auto_send: next.auto_send,
+      template_id: next.template_id,
+      tone: next.tone || 'professional',
+    })
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Bot className="h-5 w-5 text-[var(--clay)]" /> Auto-responder
+        </CardTitle>
+        <CardDescription>
+          Per-intent AI reply rules. When enabled, an inbound message of that intent gets
+          an AI draft grounded in the linked property/contact. Auto-send actually delivers
+          it — that requires a connected email provider.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {rulesQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+
+        <IntegrationGate provider="imap" mode="inline" label="Email">
+          <p className="text-xs text-muted-foreground">
+            Email provider connected — auto-send will deliver drafts directly.
+          </p>
+        </IntegrationGate>
+
+        {(rulesQ.data || []).map((r) => (
+          <div key={r.intent} className="rounded-md border p-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="font-medium">{r.intent_label}</div>
+                <div className="text-xs text-muted-foreground">
+                  Intent <span className="font-mono">{r.intent}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-6">
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Draft</span>
+                  <Switch
+                    checked={r.enabled}
+                    onCheckedChange={(v) => save(r, { enabled: v })}
+                    disabled={upsert.isPending}
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Auto-send</span>
+                  <Switch
+                    checked={r.auto_send}
+                    onCheckedChange={(v) => save(r, { auto_send: v })}
+                    disabled={upsert.isPending || !r.enabled || !adapterQ.data?.configured}
+                  />
+                </label>
+              </div>
+            </div>
+            {r.enabled && (
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Template (optional)</Label>
+                  <Select
+                    value={r.template_id ? String(r.template_id) : 'none'}
+                    onValueChange={(v) =>
+                      save(r, { template_id: v === 'none' ? null : Number(v) })
+                    }
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No template — free AI draft</SelectItem>
+                      {emailTemplates.map((t) => (
+                        <SelectItem key={t.id} value={String(t.id)}>
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Tone</Label>
+                  <Select
+                    value={r.tone || 'professional'}
+                    onValueChange={(v) => save(r, { tone: v })}
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="professional">Professional</SelectItem>
+                      <SelectItem value="warm">Warm</SelectItem>
+                      <SelectItem value="concise">Concise</SelectItem>
+                      <SelectItem value="formal">Formal</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {!adapterQ.data?.configured && r.auto_send === false && (
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    Auto-send is locked until an email provider is connected in{' '}
+                    <a href="/integrations" className="text-[var(--clay)] hover:underline">
+                      Integrations
+                    </a>
+                    . Until then drafts wait for your review in the Inbox.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
 function BillingTab() {
   return (
     <Card>
@@ -919,43 +1245,671 @@ function BillingTab() {
   )
 }
 
+function TagsTab() {
+  const qc = useQueryClient()
+  const tagsQ = useQuery({
+    queryKey: ['contacts', 'tags'],
+    queryFn: async () => (await api.get<{ tag: string; count: number }[]>('/contacts/tags')).data,
+  })
+  const rename = useRenameTag()
+  const merge = useMergeTags()
+  const del = useDeleteTag()
+
+  const [renamingTag, setRenamingTag] = useState<string | null>(null)
+  const [renameVal, setRenameVal] = useState('')
+  const [mergingSources, setMergingSources] = useState<string[]>([])
+  const [mergeTarget, setMergeTarget] = useState('')
+
+  const tags = tagsQ.data || []
+
+  function toggleMergeSource(tag: string) {
+    setMergingSources((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Tag manager</CardTitle>
+          <CardDescription>
+            All tags in use across contacts — rename, merge, or remove them globally.
+          </CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {tagsQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {tags.length === 0 && !tagsQ.isLoading && (
+          <p className="text-sm text-muted-foreground">No tags yet. Tag contacts from the Contacts list.</p>
+        )}
+
+        {/* Merge panel — shown when sources selected */}
+        {mergingSources.length > 1 && (
+          <div className="rounded-md border bg-muted/30 p-3 space-y-2">
+            <p className="text-sm font-medium">
+              Merge {mergingSources.length} tags into:
+            </p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Target tag name"
+                value={mergeTarget}
+                onChange={(e) => setMergeTarget(e.target.value)}
+                className="max-w-xs"
+              />
+              <Button
+                size="sm"
+                disabled={!mergeTarget || merge.isPending}
+                className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+                onClick={() => {
+                  merge.mutate(
+                    { sources: mergingSources, target: mergeTarget },
+                    {
+                      onSuccess: () => {
+                        setMergingSources([])
+                        setMergeTarget('')
+                      },
+                    },
+                  )
+                }}
+              >
+                {merge.isPending ? 'Merging…' : 'Merge'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => { setMergingSources([]); setMergeTarget('') }}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="divide-y rounded-md border">
+          {tags.map(({ tag, count }) => (
+            <div key={tag} className="flex items-center gap-3 p-3">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border accent-[var(--clay)]"
+                checked={mergingSources.includes(tag)}
+                onChange={() => toggleMergeSource(tag)}
+              />
+              {renamingTag === tag ? (
+                <div className="flex flex-1 items-center gap-2">
+                  <Input
+                    value={renameVal}
+                    onChange={(e) => setRenameVal(e.target.value)}
+                    className="max-w-xs h-7 text-sm"
+                    autoFocus
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && renameVal.trim()) {
+                        rename.mutate(
+                          { old: tag, new: renameVal.trim() },
+                          { onSuccess: () => setRenamingTag(null) },
+                        )
+                      }
+                      if (e.key === 'Escape') setRenamingTag(null)
+                    }}
+                  />
+                  <Button
+                    size="sm"
+                    disabled={!renameVal.trim() || rename.isPending}
+                    className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)] h-7 px-2 text-xs"
+                    onClick={() => {
+                      if (renameVal.trim()) {
+                        rename.mutate(
+                          { old: tag, new: renameVal.trim() },
+                          { onSuccess: () => setRenamingTag(null) },
+                        )
+                      }
+                    }}
+                  >
+                    Save
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setRenamingTag(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <span className="flex-1 text-sm font-medium">{tag}</span>
+                  <Badge variant="secondary" className="text-xs tabular-nums">{count}</Badge>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => { setRenamingTag(tag); setRenameVal(tag) }}
+                  >
+                    Rename
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-red-600 hover:text-red-700"
+                    onClick={() => {
+                      if (confirm(`Remove tag "${tag}" from all contacts?`)) {
+                        del.mutate(tag)
+                      }
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+        {mergingSources.length === 1 && (
+          <p className="text-xs text-muted-foreground">
+            Select one more tag to enable the merge action.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function SecurityTab() {
+  const { user } = useAuth()
+  const enroll = use2FAEnroll()
+  const verify = use2FAVerify()
+  const disable = use2FADisable()
+
+  // Enrolment flow state
+  const [step, setStep] = useState<'idle' | 'scan' | 'confirm' | 'disabling'>('idle')
+  const [enrollData, setEnrollData] = useState<{ secret: string; otpauth_uri: string } | null>(null)
+  const [code, setCode] = useState('')
+
+  const is2FAEnabled = user?.totp_enabled ?? user?.two_factor_enabled ?? false
+
+  function startEnroll() {
+    enroll.mutate(undefined, {
+      onSuccess: (data) => {
+        setEnrollData(data)
+        setCode('')
+        setStep('scan')
+      },
+    })
+  }
+
+  function submitVerify() {
+    verify.mutate(code, {
+      onSuccess: () => {
+        setStep('idle')
+        setEnrollData(null)
+        setCode('')
+      },
+    })
+  }
+
+  function submitDisable() {
+    disable.mutate(code, {
+      onSuccess: () => {
+        setStep('idle')
+        setCode('')
+      },
+    })
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Security</CardTitle>
-        <CardDescription>Password, two-factor authentication, sessions</CardDescription>
+        <CardDescription>Two-factor authentication and account access</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="rounded-md border p-4">
+
+        {/* 2FA section */}
+        <div className="rounded-md border p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <div className="font-medium">Two-factor authentication</div>
-              <div className="text-xs text-muted-foreground">Use an authenticator app for extra security</div>
+              <div className="font-medium">Two-factor authentication (TOTP)</div>
+              <div className="text-xs text-muted-foreground">
+                {is2FAEnabled
+                  ? 'Active — your account requires a code from your authenticator app at login.'
+                  : 'Disabled — add a layer of security with any TOTP authenticator app (Google Authenticator, Authy, etc.)'}
+              </div>
             </div>
-            <Button variant="outline">Enable 2FA</Button>
+            {is2FAEnabled ? (
+              <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+                Enabled
+              </Badge>
+            ) : (
+              <Badge variant="secondary">Disabled</Badge>
+            )}
           </div>
-        </div>
-        <div className="rounded-md border p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="font-medium">Active sessions</div>
-              <div className="text-xs text-muted-foreground">3 devices</div>
+
+          {/* Not enrolled — idle */}
+          {!is2FAEnabled && step === 'idle' && (
+            <Button
+              size="sm"
+              className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+              disabled={enroll.isPending}
+              onClick={startEnroll}
+            >
+              {enroll.isPending ? 'Generating…' : 'Enable 2FA'}
+            </Button>
+          )}
+
+          {/* Scan step — show secret + otpauth URI */}
+          {step === 'scan' && enrollData && (
+            <div className="space-y-3">
+              <p className="text-sm">
+                Open your authenticator app and add a new account manually using this key, or scan
+                the link below.
+              </p>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Secret key</Label>
+                <code className="block rounded bg-muted px-3 py-2 font-mono text-sm select-all break-all">
+                  {enrollData.secret}
+                </code>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">OTP Auth URI (copy into app)</Label>
+                <code className="block rounded bg-muted px-3 py-2 font-mono text-xs select-all break-all">
+                  {enrollData.otpauth_uri}
+                </code>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setStep('confirm')}
+              >
+                I've added the key — enter code
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setStep('idle'); setEnrollData(null) }}>
+                Cancel
+              </Button>
             </div>
-            <Button variant="outline">Sign out everywhere</Button>
-          </div>
+          )}
+
+          {/* Confirm step — enter code */}
+          {step === 'confirm' && (
+            <div className="flex items-center gap-2">
+              <Input
+                placeholder="6-digit code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="max-w-[140px] font-mono tabular-nums"
+                maxLength={6}
+                autoFocus
+                onKeyDown={(e) => { if (e.key === 'Enter') submitVerify() }}
+              />
+              <Button
+                size="sm"
+                className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+                disabled={code.length !== 6 || verify.isPending}
+                onClick={submitVerify}
+              >
+                {verify.isPending ? 'Verifying…' : 'Verify & activate'}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setStep('idle'); setCode('') }}>
+                Cancel
+              </Button>
+            </div>
+          )}
+
+          {/* Disable flow */}
+          {is2FAEnabled && step === 'idle' && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-red-600 border-red-200 hover:bg-red-50"
+              onClick={() => { setStep('disabling'); setCode('') }}
+            >
+              Disable 2FA
+            </Button>
+          )}
+          {step === 'disabling' && (
+            <div className="flex items-center gap-2">
+              <Input
+                placeholder="Confirm with a 6-digit code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="max-w-[200px] font-mono tabular-nums"
+                maxLength={6}
+                autoFocus
+                onKeyDown={(e) => { if (e.key === 'Enter') submitDisable() }}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-red-600 border-red-200 hover:bg-red-50"
+                disabled={code.length !== 6 || disable.isPending}
+                onClick={submitDisable}
+              >
+                {disable.isPending ? 'Disabling…' : 'Confirm disable'}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setStep('idle'); setCode('') }}>
+                Cancel
+              </Button>
+            </div>
+          )}
         </div>
+
         <div className="rounded-md border p-4">
           <div className="flex items-center justify-between">
             <div>
               <div className="font-medium">Change password</div>
-              <div className="text-xs text-muted-foreground">Last changed 3 months ago</div>
+              <div className="text-xs text-muted-foreground">Update your account password</div>
             </div>
-            <Button variant="outline">Change password</Button>
+            <Button variant="outline" onClick={() => toast('Use the form on the Profile tab to change your password.')}>
+              Change password
+            </Button>
           </div>
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Developer tab — API keys + webhooks + OpenAPI docs link
+// ---------------------------------------------------------------------------
+
+const ALL_SCOPES = [
+  'contacts:read', 'contacts:write',
+  'properties:read', 'properties:write',
+  'leads:read', 'leads:write',
+]
+
+const EVENT_OPTIONS = [
+  'contact.created',
+  'contact.updated',
+  'lead.created',
+  'lead.stage_changed',
+  'viewing.created',
+]
+
+interface ApiKeyRow {
+  id: number
+  name: string
+  prefix: string
+  scopes: string[]
+  last_used_at: string | null
+  created_at: string
+  revoked: boolean
+}
+
+interface WebhookRow {
+  id: number
+  url: string
+  events: string[]
+  active: boolean
+  created_at: string
+}
+
+function DeveloperTab() {
+  const keysQ = useQuery({
+    queryKey: ['developer', 'keys'],
+    queryFn: async () => (await api.get<ApiKeyRow[]>('/developer/keys')).data,
+  })
+  const webhooksQ = useQuery({
+    queryKey: ['developer', 'webhooks'],
+    queryFn: async () => (await api.get<WebhookRow[]>('/developer/webhooks')).data,
+  })
+
+  const createKey = useCreateApiKey()
+  const revokeKey = useRevokeApiKey()
+  const createWebhook = useCreateWebhook()
+  const deleteWebhook = useDeleteWebhook()
+
+  // New key form
+  const [keyName, setKeyName] = useState('')
+  const [keyScopes, setKeyScopes] = useState<string[]>(['contacts:read'])
+  const [newKeySecret, setNewKeySecret] = useState<string | null>(null)
+  const [copiedKey, setCopiedKey] = useState(false)
+
+  // New webhook form
+  const [whUrl, setWhUrl] = useState('')
+  const [whEvents, setWhEvents] = useState<string[]>(['contact.created'])
+
+  function toggleScope(s: string) {
+    setKeyScopes((prev) => prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s])
+  }
+
+  function toggleEvent(e: string) {
+    setWhEvents((prev) => prev.includes(e) ? prev.filter((x) => x !== e) : [...prev, e])
+  }
+
+  async function handleCreateKey() {
+    if (!keyName.trim()) return
+    const result = await createKey.mutateAsync({ name: keyName.trim(), scopes: keyScopes })
+    setNewKeySecret(result.key)
+    setKeyName('')
+    setKeyScopes(['contacts:read'])
+  }
+
+  async function handleCopyKey() {
+    if (!newKeySecret) return
+    await navigator.clipboard.writeText(newKeySecret)
+    setCopiedKey(true)
+    setTimeout(() => setCopiedKey(false), 2000)
+  }
+
+  async function handleCreateWebhook() {
+    if (!whUrl.trim() || whEvents.length === 0) return
+    await createWebhook.mutateAsync({ url: whUrl.trim(), events: whEvents })
+    setWhUrl('')
+    setWhEvents(['contact.created'])
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* OpenAPI docs link */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Code2 className="h-5 w-5 text-[var(--clay)]" /> Open Integration API
+          </CardTitle>
+          <CardDescription>
+            A versioned REST API at <code className="font-mono text-xs">/api/v1/</code> for
+            third-party integrations (HubSpot, Salesforce, Zapier, Make, …). Authenticated
+            with API keys — no session cookie required.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <a
+            href="/api/v1/docs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors hover:border-[var(--clay)] hover:text-[var(--clay)]"
+          >
+            <ExternalLink className="h-4 w-4" />
+            Open API docs (Swagger UI)
+          </a>
+          <span className="mx-3 text-muted-foreground text-sm">·</span>
+          <a
+            href="/api/v1/openapi.json"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 text-sm text-[var(--clay)] hover:underline"
+          >
+            <ExternalLink className="h-4 w-4" />
+            openapi.json
+          </a>
+        </CardContent>
+      </Card>
+
+      {/* New key revealed banner */}
+      {newKeySecret && (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+          <div className="mb-2 text-sm font-medium text-emerald-800 dark:text-emerald-300">
+            API key generated — copy it now. It will not be shown again.
+          </div>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 rounded bg-white px-3 py-2 font-mono text-xs break-all border dark:bg-zinc-900">
+              {newKeySecret}
+            </code>
+            <Button size="sm" variant="outline" onClick={handleCopyKey}>
+              {copiedKey ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+            </Button>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="mt-2 text-xs text-muted-foreground"
+            onClick={() => setNewKeySecret(null)}
+          >
+            I've copied it, dismiss
+          </Button>
+        </div>
+      )}
+
+      {/* API keys */}
+      <Card>
+        <CardHeader>
+          <CardTitle>API keys</CardTitle>
+          <CardDescription>Keys authenticate requests to <code className="font-mono text-xs">/api/v1/</code> using <code className="font-mono text-xs">Authorization: Bearer &lt;key&gt;</code></CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Create form */}
+          <div className="rounded-md border bg-muted/20 p-4 space-y-3">
+            <div className="text-sm font-medium">Generate new key</div>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Key name (e.g. HubSpot integration)"
+                value={keyName}
+                onChange={(e) => setKeyName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleCreateKey() }}
+              />
+              <Button
+                onClick={handleCreateKey}
+                disabled={!keyName.trim() || keyScopes.length === 0 || createKey.isPending}
+                className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)] shrink-0"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                {createKey.isPending ? 'Generating…' : 'Generate'}
+              </Button>
+            </div>
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground">Scopes</div>
+              <div className="flex flex-wrap gap-2">
+                {ALL_SCOPES.map((s) => (
+                  <label key={s} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={keyScopes.includes(s)}
+                      onChange={() => toggleScope(s)}
+                    />
+                    <code className="font-mono">{s}</code>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Key list */}
+          {keysQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {(keysQ.data || []).length === 0 && !keysQ.isLoading && (
+            <p className="text-sm text-muted-foreground">No API keys yet.</p>
+          )}
+          {(keysQ.data || []).map((k) => (
+            <div key={k.id} className="flex items-center gap-3 rounded-md border p-3">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm">{k.name}</span>
+                  <code className="font-mono text-xs text-muted-foreground">{k.prefix}…</code>
+                </div>
+                <div className="flex gap-1 mt-1 flex-wrap">
+                  {(k.scopes || []).map((s) => (
+                    <Badge key={s} variant="outline" className="text-[10px] font-mono">{s}</Badge>
+                  ))}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  Created {new Date(k.created_at).toLocaleDateString()}
+                  {k.last_used_at && ` · Last used ${new Date(k.last_used_at).toLocaleDateString()}`}
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-600 shrink-0"
+                onClick={() => { if (confirm(`Revoke key "${k.name}"?`)) revokeKey.mutate(k.id) }}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Webhooks */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Webhooks</CardTitle>
+          <CardDescription>
+            Casanext POSTs HMAC-SHA256-signed events to your endpoint when contacts, leads,
+            or viewings are created or updated.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Create form */}
+          <div className="rounded-md border bg-muted/20 p-4 space-y-3">
+            <div className="text-sm font-medium">Add webhook</div>
+            <Input
+              placeholder="https://your-service.com/webhook"
+              value={whUrl}
+              onChange={(e) => setWhUrl(e.target.value)}
+            />
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground">Events to subscribe</div>
+              <div className="flex flex-wrap gap-2">
+                {EVENT_OPTIONS.map((e) => (
+                  <label key={e} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={whEvents.includes(e)}
+                      onChange={() => toggleEvent(e)}
+                    />
+                    <code className="font-mono">{e}</code>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <Button
+              onClick={handleCreateWebhook}
+              disabled={!whUrl.trim() || whEvents.length === 0 || createWebhook.isPending}
+              className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              {createWebhook.isPending ? 'Adding…' : 'Add webhook'}
+            </Button>
+          </div>
+
+          {/* Webhook list */}
+          {webhooksQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {(webhooksQ.data || []).length === 0 && !webhooksQ.isLoading && (
+            <p className="text-sm text-muted-foreground">No webhooks configured.</p>
+          )}
+          {(webhooksQ.data || []).map((w) => (
+            <div key={w.id} className="flex items-start gap-3 rounded-md border p-3">
+              <div className="flex-1 min-w-0">
+                <code className="font-mono text-xs break-all">{w.url}</code>
+                <div className="flex gap-1 mt-1 flex-wrap">
+                  {(w.events || []).map((e) => (
+                    <Badge key={e} variant="outline" className="text-[10px] font-mono">{e}</Badge>
+                  ))}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  Added {new Date(w.created_at).toLocaleDateString()}
+                  <Badge
+                    className={`ml-2 text-[10px] ${w.active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400' : 'bg-zinc-100 text-zinc-700'}`}
+                  >
+                    {w.active ? 'active' : 'paused'}
+                  </Badge>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-600 shrink-0"
+                onClick={() => { if (confirm('Delete this webhook?')) deleteWebhook.mutate(w.id) }}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
   )
 }
 

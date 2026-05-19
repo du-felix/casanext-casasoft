@@ -18,10 +18,10 @@ All Swiss listing portals offer feed-based ingestion to professional agencies �
 
 | Portal | Status | Notes |
 |---|---|---|
-| ImmoScout24 | 🔒 | Partner program · IS24 SwissRETS XML feed · contract via partner-team@is24.ch |
-| ImmoScout24 Neubau | 🔒 | Same program, "new construction" feed flavour |
-| Homegate | 🔒 | Homegate IDX / SwissRETS · contract via business team |
-| Newhome.ch | 🔒 | XML feed contract |
+| ImmoScout24 | ⏯ | SwissRETS public spec (scout24ch/swissrets-api-definition). Agency signs own publisher deal with IS24; supplies publisher_id + api_key + gateway_url. Real adapter shipped (E1). |
+| ImmoScout24 Neubau | ⏯ | Same SwissRETS gateway as above — new-construction feed flavour; same adapter handles it. |
+| Homegate | ⏯ | SwissRETS public spec; same gateway standard (Scout24 CH). Agency signs own publisher deal; real adapter shipped (E1). |
+| Newhome.ch | ⏯ | SwissRETS public spec; agency signs own publisher deal with Newhome. Real adapter shipped (E1). |
 | Comparis | 🔒 | XML feed contract (broker partners only) |
 | RealAdvisor | 🔒 | Partner feed, lead webhook |
 | Acheter-Louer | 🔒 | Swiss-Romand XML feed |

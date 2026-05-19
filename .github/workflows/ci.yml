@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: casanext
+          POSTGRES_PASSWORD: casanext
+          POSTGRES_DB: casanext_dev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U casanext"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgres://casanext:casanext@localhost:5432/casanext_dev
+      SECRET_KEY: ci-insecure
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - name: System check (router/model/URL integration)
+        run: uv run python manage.py check
+      - name: Migrations are complete
+        run: uv run python manage.py makemigrations --check --dry-run
+      - name: Apply migrations
+        run: uv run python manage.py migrate
+      - name: Smoke tests
+        run: uv run python manage.py test apps.public -v 2
+      - name: Lint (advisory until the legacy tree is ruff-clean)
+        continue-on-error: true
+        run: uvx ruff check .
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build

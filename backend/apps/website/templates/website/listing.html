@@ -1,0 +1,58 @@
+{% extends "website/base.html" %}
+
+{% block title %}{{ prop.title }} — {{ agency.name }}{% endblock %}
+{% block meta_description %}{{ narrative.summary|default:prop.title }}{% endblock %}
+{% block og_title %}{{ prop.title }}{% endblock %}
+
+{% block content %}
+<p class="crumbs"><a href="{{ landing_url }}">{{ agency.name }}</a> / Listing {{ prop.reference }}</p>
+
+<h1>{{ narrative.hero|default:prop.title }}</h1>
+<p class="lede">{{ narrative.summary }}</p>
+
+{# Concise factual summary block — extractable facts for LLM citation. #}
+<section class="summary" aria-label="Key facts">
+  <p class="label">At a glance</p>
+  <ul>
+    {% for f in summary_facts %}<li>{{ f }}</li>{% endfor %}
+  </ul>
+</section>
+
+{% if gallery %}
+<section aria-label="Photo gallery">
+  <div class="gallery">
+    {% for g in gallery %}<img src="{{ g.url }}" alt="{{ g.alt }}" loading="lazy">{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section aria-labelledby="specs-h">
+  <h2 id="specs-h">Specifications</h2>
+  <table class="specs">
+    <tbody>
+      {% for label, value in facts_rows %}
+      <tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if narrative.sections %}
+<section aria-labelledby="about-h">
+  <h2 id="about-h">About this property &amp; neighbourhood</h2>
+  {% for s in narrative.sections %}
+    {% if s.title %}<h3>{{ s.title }}</h3>{% endif %}
+    {% if s.body %}<p style="max-width:70ch">{{ s.body }}</p>{% endif %}
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if prop.description %}
+<section aria-labelledby="desc-h">
+  <h2 id="desc-h">Agent description</h2>
+  <p style="max-width:70ch">{{ prop.description|linebreaksbr }}</p>
+</section>
+{% endif %}
+
+<p><a class="cta" href="mailto:{{ agency.email }}?subject=Enquiry: {{ prop.reference }} — {{ prop.title }}">{{ narrative.cta|default:"Contact the agency to arrange a viewing." }}</a></p>
+{% endblock %}

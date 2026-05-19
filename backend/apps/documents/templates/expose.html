@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="{{ language }}">
+<head>
+<meta charset="utf-8" />
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 16mm 20mm 16mm;
+    @bottom-center {
+      content: "{{ agency.name }} · {{ property.reference }}";
+      font-size: 8pt;
+      color: #94a3b8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #0f172a;
+    font-size: 10.5pt;
+    line-height: 1.5;
+    margin: 0;
+  }
+  .accent { color: {{ accent }}; }
+  header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    border-bottom: 3px solid {{ accent }};
+    padding-bottom: 10px; margin-bottom: 18px;
+  }
+  header .logo { max-height: 46px; }
+  header .agency-name { font-size: 15pt; font-weight: 700; }
+  header .agency-meta { font-size: 8.5pt; color: #64748b; }
+  h1 { font-size: 21pt; font-weight: 700; margin: 4px 0 2px; }
+  .ref { font-family: "Courier New", monospace; font-size: 9pt; color: #64748b; }
+  .price { font-size: 16pt; font-weight: 700; margin: 10px 0 16px; }
+  .hero { width: 100%; height: 250px; object-fit: cover; border-radius: 6px; margin-bottom: 16px; }
+  .facts { width: 100%; border-collapse: collapse; margin: 14px 0 20px; }
+  .facts td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; font-size: 10pt; }
+  .facts td.k { color: #64748b; width: 38%; }
+  .facts td.v { font-weight: 600; }
+  h2 { font-size: 12pt; font-weight: 700; margin: 18px 0 6px; color: {{ accent }}; }
+  .copy { white-space: pre-line; }
+  .gallery { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .gallery img { width: 32%; height: 110px; object-fit: cover; border-radius: 4px; }
+  footer { margin-top: 26px; font-size: 8.5pt; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      {% if agency.logo_url %}
+        <img class="logo" src="{{ agency.logo_url }}" alt="{{ agency.name }}" />
+      {% else %}
+        <div class="agency-name">{{ agency.name }}</div>
+      {% endif %}
+      <div class="agency-meta">{{ agency.street }} · {{ agency.zip_code }} {{ agency.city }}{% if agency.phone %} · {{ agency.phone }}{% endif %}</div>
+    </div>
+    <div class="ref">{{ property.reference }}</div>
+  </header>
+
+  <h1>{{ title }}</h1>
+  <div class="ref">{{ property.get_property_type_display }} · {{ property.get_offer_type_display }}</div>
+  <div class="price accent">
+    {% if property.price_on_request %}Price on request{% else %}{{ property.currency }} {{ price_display }}{% endif %}
+  </div>
+
+  {% if hero %}<img class="hero" src="{{ hero }}" alt="{{ title }}" />{% endif %}
+
+  <table class="facts">
+    {% if not property.address_hidden %}<tr><td class="k">Address</td><td class="v">{{ property.street }} {{ property.street_number }}, {{ property.zip_code }} {{ property.city }}</td></tr>{% endif %}
+    {% if property.rooms %}<tr><td class="k">Rooms</td><td class="v">{{ property.rooms }}</td></tr>{% endif %}
+    {% if property.living_surface %}<tr><td class="k">Living surface</td><td class="v">{{ property.living_surface }} m²</td></tr>{% endif %}
+    {% if property.plot_surface %}<tr><td class="k">Plot</td><td class="v">{{ property.plot_surface }} m²</td></tr>{% endif %}
+    {% if property.year_built %}<tr><td class="k">Year built</td><td class="v">{{ property.year_built }}</td></tr>{% endif %}
+    {% if property.energy_certificate %}<tr><td class="k">Energy class</td><td class="v">{{ property.energy_certificate }}</td></tr>{% endif %}
+    {% if property.heating_type %}<tr><td class="k">Heating</td><td class="v">{{ property.heating_type }}</td></tr>{% endif %}
+  </table>
+
+  <h2>Description</h2>
+  <div class="copy">{{ copy }}</div>
+
+  {% if gallery %}
+  <h2>Gallery</h2>
+  <div class="gallery">
+    {% for url in gallery %}<img src="{{ url }}" alt="" />{% endfor %}
+  </div>
+  {% endif %}
+
+  <footer>
+    {{ agency.name }}{% if agency.legal_name %} · {{ agency.legal_name }}{% endif %}
+    {% if agency.email %} · {{ agency.email }}{% endif %}
+    {% if agency.website %} · {{ agency.website }}{% endif %}
+    {% if generated_by_ai %}<br/>Marketing text drafted with AI assistance and reviewed by the agency.{% endif %}
+  </footer>
+</body>
+</html>

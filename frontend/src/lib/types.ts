@@ -11,6 +11,7 @@ export interface User {
   locale: string
   timezone: string
   two_factor_enabled: boolean
+  totp_enabled?: boolean
   agency_id: number | null
   is_superuser: boolean
 }
@@ -139,6 +140,11 @@ export interface PropertyDetail extends Omit<PropertyListItem, 'primary_image'> 
   is_published: boolean
   published_at: string | null
   created_at: string
+  project_id: number | null
+  poi_json: Record<string, { name: string; distance_m: number }>
+  youtube_url: string
+  tour_3d_url: string
+  matterport_url: string
   media: PropertyMedia[]
   publications: PortalPublication[]
 }
@@ -189,6 +195,20 @@ export interface SearchProfile {
   notes: string
   notify_email: boolean
   notify_in_app: boolean
+  // E4: optional GeoJSON Polygon — null means no geo restriction
+  polygon_geojson: Record<string, unknown> | null
+}
+
+// E4 — ContactMortgage
+export interface ContactMortgage {
+  id: number
+  lender: string
+  amount: string | null
+  rate: string | null
+  term_end: string | null
+  notes: string
+  created_at: string
+  updated_at: string
 }
 
 export interface ContactActivity {
@@ -301,12 +321,30 @@ export interface Message {
 export interface Campaign {
   id: number
   name: string
+  subject: string
+  body: string
   status: string
+  audience: string
+  goal: string
+  language: string
+  related_property_id: number | null
+  recipient_filter: { kind?: string; tag?: string; tags?: string[]; city?: string }
   scheduled_at: string | null
+  sent_at: string | null
   recipient_count: number
   sent_count: number
   opened_count: number
+  clicked_count: number
   updated_at: string
+}
+
+export interface AutoResponderRule {
+  intent: string
+  intent_label: string
+  enabled: boolean
+  auto_send: boolean
+  template_id: number | null
+  tone: string
 }
 
 export interface Document {
@@ -347,4 +385,57 @@ export interface Task {
 export interface Paginated<T> {
   items: T[]
   count: number
+}
+
+// ---- Smart Listing (C1: public personalized listing pages) ----------------
+
+export type SmartListingPersona = 'family' | 'investor' | 'couple' | 'pro'
+
+export interface SmartListingNarrative {
+  hero: string
+  summary: string
+  sections: { title: string; body: string }[]
+  cta: string
+}
+
+/** Payload returned by the PUBLIC endpoint /public/listing/{slug}/{id}. */
+export interface SmartListingPublic {
+  agency_name: string
+  reference: string
+  title: string
+  description: string
+  city: string
+  price: number | null
+  currency: string
+  price_on_request: boolean
+  rooms: number | null
+  living_surface: number | null
+  hero_image: string | null
+  persona: SmartListingPersona
+  ai_configured: boolean
+  cached: boolean
+  view_count: number
+  narrative: SmartListingNarrative
+}
+
+/** D1 — public GEO website settings (GET/PATCH /agencies/website-settings). */
+export interface WebsiteFaqItem {
+  q: string
+  a: string
+}
+
+export type WebsiteListingMode = 'all_active' | 'selected'
+
+export interface WebsiteSettings {
+  enabled: boolean
+  headline: string
+  bio: string
+  faq_json: WebsiteFaqItem[]
+  listing_mode: WebsiteListingMode
+  selected_property_ids: number[]
+  custom_domain: string
+  /** Server-computed count of listings that would be public. */
+  public_listing_count: number
+  /** e.g. "/a/<slug>/" — the UI builds the preview link from this. */
+  public_url_path: string
 }

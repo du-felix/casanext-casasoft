@@ -14,6 +14,7 @@ from apps.communications.models import Campaign, EmailMessage, Message, MessageT
 from apps.contacts.models import Contact, ContactActivity, SearchProfile
 from apps.documents.models import Document
 from apps.leads.models import Lead
+from apps.projects.models import Project
 from apps.properties.models import PortalPublication, Property, PropertyMedia
 from apps.tasks.models import Task
 from apps.viewings.models import Viewing
@@ -123,6 +124,7 @@ class Command(BaseCommand):
         if opts["reset"]:
             self.stdout.write("Wiping existing data…")
             Property.objects.all().delete()
+            Project.objects.all().delete()
             Contact.objects.all().delete()
             Lead.objects.all().delete()
             Viewing.objects.all().delete()
@@ -513,6 +515,87 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(f"✓ {len(properties)} properties with media + publications"))
 
+        # ----- Projects (new-construction) -----
+        # Find a developer contact for the projects
+        developer_contacts = [c for c in contacts if c.kind == Contact.Kind.SELLER]
+        developer = developer_contacts[0] if developer_contacts else None
+
+        project_zurich, _ = Project.objects.get_or_create(
+            slug="seeblick-residences",
+            defaults={
+                "agency": agency,
+                "name": "Seeblick Residences",
+                "description": (
+                    "Exklusives Neubauprojekt mit 24 modernen Eigentumswohnungen "
+                    "in direkter Seenähe. Hochwertige Ausstattung, Tiefgarage, "
+                    "grosszügige Balkone mit Seeblick. Fertigstellung Q2 2027."
+                ),
+                "address": "Seestrasse 120",
+                "city": "Zürich",
+                "zip_code": "8002",
+                "country": "CH",
+                "status": "under_construction",
+                "developer_contact": developer,
+                "completion_date": timezone.now().date().replace(year=2027, month=6, day=30),
+                "total_units": 24,
+                "branding_json": {
+                    "hero_url": "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=1600",
+                    "brand_color": "#1E40AF",
+                },
+            },
+        )
+
+        project_geneva, _ = Project.objects.get_or_create(
+            slug="les-terrasses-du-lac",
+            defaults={
+                "agency": agency,
+                "name": "Les Terrasses du Lac",
+                "description": (
+                    "Projet de construction neuve de 18 appartements en terrasse "
+                    "avec vue panoramique sur le lac Léman. Normes Minergie, "
+                    "finitions premium. Livraison prévue T4 2026."
+                ),
+                "address": "Quai du Mont-Blanc 45",
+                "city": "Genève",
+                "zip_code": "1201",
+                "country": "CH",
+                "status": "under_construction",
+                "developer_contact": developer_contacts[1] if len(developer_contacts) > 1 else developer,
+                "completion_date": timezone.now().date().replace(year=2026, month=12, day=15),
+                "total_units": 18,
+                "branding_json": {
+                    "hero_url": "https://images.unsplash.com/photo-1572120360610-d971b9d7767c?w=1600",
+                    "brand_color": "#065F46",
+                },
+            },
+        )
+
+        # Link some existing apartment properties as units to the projects
+        zh_units = [
+            p for p in properties
+            if p.city == "Zürich" and p.property_type == "apartment" and p.offer_type == "sale"
+        ][:8]
+        for unit in zh_units:
+            unit.project = project_zurich
+            unit.save(update_fields=["project"])
+        project_zurich.total_units = max(project_zurich.total_units, len(zh_units))
+        project_zurich.save(update_fields=["total_units"])
+
+        ge_units = [
+            p for p in properties
+            if p.city == "Genève" and p.property_type == "apartment" and p.offer_type == "sale"
+        ][:6]
+        for unit in ge_units:
+            unit.project = project_geneva
+            unit.save(update_fields=["project"])
+        project_geneva.total_units = max(project_geneva.total_units, len(ge_units))
+        project_geneva.save(update_fields=["total_units"])
+
+        self.stdout.write(self.style.SUCCESS(
+            f"✓ 2 projects (Seeblick Residences: {len(zh_units)} units, "
+            f"Les Terrasses du Lac: {len(ge_units)} units)"
+        ))
+
         # ----- Leads / Pipeline -----
         stages = ["new", "qualified", "viewing", "offer", "negotiation", "won", "lost"]
         leads = []
@@ -885,6 +968,72 @@ class Command(BaseCommand):
             )
 
         self.stdout.write(self.style.SUCCESS("✓ Templates, messages, campaigns, documents"))
+
+        # ----- G7: four-audience coverage — mandates (owners) + tenancies (PM) -----
+        # Brokers/agencies/developers already have seed data (contacts, leads,
+        # projects). This block adds the owner-mandate and property-management
+        # audiences so all four segments are demoable. Fully idempotent and
+        # guarded so it can never break the rest of the seed.
+        try:
+            # `Agency` is already imported at module level; a local re-import
+            # here would make it a function-local for all of handle() and
+            # break the earlier Agency use in the wipe/create block.
+            from apps.mandates.models import Mandate
+            from apps.tenancies.models import Tenancy
+
+            seed_agency = Agency.objects.order_by("id").first()
+            sale_props = list(
+                Property.objects.filter(agency=seed_agency, offer_type="sale")[:6]
+            )
+            rent_props = list(
+                Property.objects.filter(agency=seed_agency, offer_type="rent")[:4]
+            )
+            owners = list(
+                Contact.objects.filter(agency=seed_agency, kind__in=["seller", "landlord"])
+            ) or list(Contact.objects.filter(agency=seed_agency)[:6])
+
+            mandate_n = 0
+            for i, prop in enumerate(sale_props):
+                m, created = Mandate.objects.get_or_create(
+                    agency=seed_agency,
+                    property=prop,
+                    defaults={
+                        "owner_contact": owners[i % len(owners)] if owners else None,
+                        "kind": "sale",
+                        "status": "active",
+                        "exclusive": i % 3 != 0,
+                        "commission_rate": [Decimal("3.0"), Decimal("3.5"), Decimal("2.5")][i % 3],
+                        "signed_at": (timezone.now() - timedelta(days=30 + i * 25)).date(),
+                        "expires_at": (timezone.now() + timedelta(days=[18, 95, 6, 140, 60, 220][i % 6])).date(),
+                    },
+                )
+                mandate_n += 1 if created else 0
+
+            tenancy_n = 0
+            tstatuses = ["active", "active", "notice", "vacant"]
+            for i, prop in enumerate(rent_props):
+                status = tstatuses[i % len(tstatuses)]
+                t, created = Tenancy.objects.get_or_create(
+                    agency=seed_agency,
+                    property=prop,
+                    defaults={
+                        "tenant_contact": (owners[i % len(owners)] if owners and status != "vacant" else None),
+                        "start_date": (timezone.now() - timedelta(days=400 + i * 30)).date(),
+                        "end_date": None,
+                        "rent": Decimal(["2400", "1950", "2200", "3100"][i % 4]),
+                        "status": status,
+                    },
+                )
+                tenancy_n += 1 if created else 0
+
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"✓ {mandate_n} mandates + {tenancy_n} tenancies (G7 four-audience seed)"
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 — seed must never hard-fail here
+            self.stdout.write(self.style.WARNING(f"G7 seed skipped: {exc}"))
+
         self.stdout.write(
             self.style.SUCCESS(
                 "\nDone! Sign in with:\n"

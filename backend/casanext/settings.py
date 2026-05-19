@@ -13,7 +13,17 @@ environ.Env.read_env(BASE_DIR / ".env")
 
 SECRET_KEY = env("SECRET_KEY", default="dev-insecure-change-in-prod")
 DEBUG = env("DEBUG", default=True)
-ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+ALLOWED_HOSTS = env.list(
+    "ALLOWED_HOSTS",
+    default=[
+        "localhost",
+        "127.0.0.1",
+        "testserver",
+        ".railway.app",  # Railway prod (dynamic subdomains incl. casanext-production)
+        "app.casanext.ch",
+        "casanext.ch",
+    ],
+)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -38,6 +48,12 @@ INSTALLED_APPS = [
     "apps.ai",
     "apps.reports",
     "apps.public",
+    "apps.openapi",
+    "apps.mandates",
+    "apps.projects",
+    "apps.website",
+    "apps.tenancies",
+    "apps.leadgen",
     # Phase F — AI differentiation / moat
     "apps.intelligence",
     "apps.agent",
@@ -112,21 +128,39 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # In production the SPA lives on Vercel and the API on a different domain;
 # the browser requires SameSite=None + Secure=True for the session/CSRF cookies
 # to be sent cross-origin.
+# Prod SPA (app.casanext.ch) talks cross-origin to the Railway API, so the
+# prod frontend origin must be trusted by default — otherwise every logged-in
+# mutation 403s on CSRF. Still env-overridable for ops.
+_PROD_WEB_ORIGINS = [
+    "https://app.casanext.ch",
+    "https://casanext.ch",
+    "https://www.casanext.ch",
+]
+_DEV_WEB_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
 CORS_ALLOWED_ORIGINS = env.list(
-    "CORS_ALLOWED_ORIGINS",
-    default=["http://localhost:5173", "http://127.0.0.1:5173"],
+    "CORS_ALLOWED_ORIGINS", default=_DEV_WEB_ORIGINS + _PROD_WEB_ORIGINS
 )
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = env.list(
     "CSRF_TRUSTED_ORIGINS",
-    default=["http://localhost:5173", "http://127.0.0.1:5173"],
+    default=_DEV_WEB_ORIGINS
+    + _PROD_WEB_ORIGINS
+    + ["https://casanext-production.up.railway.app"],
 )
 
-# Cookie cross-origin handling. Override these in production:
-#   COOKIE_SAMESITE=None
-#   COOKIE_SECURE=True
-COOKIE_SAMESITE = env("COOKIE_SAMESITE", default="Lax")
-COOKIE_SECURE = env.bool("COOKIE_SECURE", default=False)
+# Absolute origin the campaign open-pixel / click-redirect URLs are built
+# against (A5). In dev the backend serves these directly on :8000.
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="http://localhost:8000")
+
+# Cross-origin cookies. In prod (DEBUG=False) the SPA and API are on different
+# domains, so the browser only sends the session/CSRF cookies cross-site when
+# SameSite=None AND Secure=True (Railway terminates TLS, so Secure is fine).
+# In dev they share localhost, so Lax/insecure keeps things simple. Both are
+# still explicitly env-overridable.
+_PROD = not DEBUG
+COOKIE_SAMESITE = env("COOKIE_SAMESITE", default=("None" if _PROD else "Lax"))
+COOKIE_SECURE = env.bool("COOKIE_SECURE", default=_PROD)
 
 SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
 SESSION_COOKIE_HTTPONLY = True
@@ -150,4 +184,26 @@ INFOMANIAK_API_KEY = env(
     default="2L4BaqGeCK1VxbDZZB4Erh0sZ_kf5i9MCFIKsvgbtZJRrxRz8x_1iIzNDGtp-esy4CRsHJ6bE7XJahoE",
 )
 INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="108584")
-INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="moonshotai/Kimi-K2.6")
+# NB: reasoning models on Infomaniak (Kimi-K2.6, Qwen3.5-122B) spend the
+# token budget on an internal `reasoning` field and return empty `content`
+# at the app's typical max_tokens (160–512) → AI features come back blank.
+# gemma-4-31B-it is the most capable NON-reasoning instruct model here and
+# returns real content reliably. Env-overridable.
+INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="google/gemma-4-31B-it")
+
+# Tests must be hermetic: the hardcoded platform key above would otherwise
+# make AI "configured" during `manage.py test`, causing the suite to hit the
+# live Infomaniak API (flaky, slow, non-deterministic) instead of exercising
+# the honest no-provider fallback paths. Blank the platform default under the
+# test runner only — prod (gunicorn/migrate) is unaffected.
+import sys as _sys  # noqa: E402
+
+if "test" in _sys.argv:
+    INFOMANIAK_API_KEY = ""
+    INFOMANIAK_PRODUCT_ID = ""
+
+# Evolving AI buyer profiles (B1). A profile is re-derived from the contact's
+# behaviour at most once per this many hours — the auto-logging helper calls
+# refresh() on every new activity but it no-ops if a fresh-enough profile
+# exists. Set to 0 to refresh on every activity (useful in demos).
+BUYER_PROFILE_REFRESH_HOURS = env.int("BUYER_PROFILE_REFRESH_HOURS", default=12)

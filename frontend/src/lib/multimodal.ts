@@ -1,9 +1,9 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from './api'
 
 /**
- * F6 · Multimodal listing creation.
+ * F6 · Multimodal listing creation  +  B3 · Voice commands  +  B4 · Email archive scan.
  *
  * These endpoints are honest about their failure modes:
  * - 503 → AI provider not configured for the agency
@@ -15,8 +15,24 @@ import { api } from './api'
  * an alert rather than a fake transcript / draft.
  */
 
+export interface VoiceAction {
+  type: 'viewing' | 'task' | 'note'
+  title: string
+  detail: string
+  when: string | null
+  property_ref: string | null
+}
+
 export interface TranscriptOut {
   transcript: string
+  /** Previewed only — applied explicitly via useApplyVoiceAction(). */
+  actions: VoiceAction[]
+}
+
+export interface ApplyVoiceActionOut {
+  kind: string
+  id: number
+  label: string
 }
 
 export interface ListingFromVideoOut {
@@ -68,6 +84,68 @@ export function useListingFromVideo() {
     },
     onError: (err) => {
       toast.error(aiErrorDetail(err, 'Listing-from-video failed'))
+    },
+  })
+}
+
+/**
+ * Apply ONE previewed voice action (the broker clicked its chip).
+ * Creates a viewing / task / note on the server.
+ */
+export function useApplyVoiceAction() {
+  return useMutation({
+    mutationFn: async (
+      action: VoiceAction & { contact_id?: number | null },
+    ): Promise<ApplyVoiceActionOut> => {
+      const res = await api.post<ApplyVoiceActionOut>('/ai/voice-actions/apply', action)
+      return res.data
+    },
+    onSuccess: (d) => toast.success(`Created: ${d.label}`),
+    onError: (err) => {
+      toast.error(aiErrorDetail(err, 'Could not apply this action'))
+    },
+  })
+}
+
+export interface InboxScanOut {
+  fetched: number
+  created: number
+  duplicates: number
+  contacts_linked: number
+  contacts_created: number
+  recovered: number
+  classified: number
+  errors: string[]
+}
+
+/**
+ * Run the email archive scan (B4). Synchronous on the server for the demo —
+ * pulls the connected IMAP mailbox, classifies + links, recovers dormant
+ * contacts/leads. Honest: returns errors[] if no IMAP credential is set.
+ */
+export function useInboxScan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (sinceDays: number): Promise<InboxScanOut> => {
+      const res = await api.post<InboxScanOut>('/communications/inbox/scan', {
+        since_days: sinceDays,
+      })
+      return res.data
+    },
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: ['inbox'] })
+      qc.invalidateQueries({ queryKey: ['contacts'] })
+      qc.invalidateQueries({ queryKey: ['leads'] })
+      if (d.errors.length && d.created === 0) {
+        toast.error(d.errors[0])
+      } else {
+        toast.success(
+          `Scan complete — ${d.created} new, ${d.recovered} recovered`,
+        )
+      }
+    },
+    onError: (err) => {
+      toast.error(aiErrorDetail(err, 'Email scan failed'))
     },
   })
 }

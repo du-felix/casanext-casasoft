@@ -26,8 +26,14 @@ import { Settings } from '@/routes/Settings'
 import { AIHub } from '@/routes/AIHub'
 import { UnifiedInbox } from '@/routes/UnifiedInbox'
 import { SmartListing } from '@/routes/SmartListing'
+import { PublicListing } from '@/routes/PublicListing'
 import { Mandates } from '@/routes/Mandates'
 import { Integrations } from '@/routes/Integrations'
+import { Projects } from '@/routes/Projects'
+import { ProjectDetail } from '@/routes/ProjectDetail'
+import { Gateway } from '@/routes/Gateway'
+import { Tenancies } from '@/routes/Tenancies'
+import { Leadgen } from '@/routes/Leadgen'
 import { Copilot } from '@/routes/Copilot'
 import { Acquisition } from '@/routes/Acquisition'
 import { Compliance } from '@/routes/Compliance'
@@ -218,6 +224,36 @@ const integrationsRoute = createRoute({
   component: Integrations,
 })
 
+const projectsRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/projects',
+  component: Projects,
+})
+
+const projectDetailRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/projects/$id',
+  component: ProjectDetail,
+})
+
+const gatewayRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/gateway',
+  component: Gateway,
+})
+
+const tenanciesRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/tenancies',
+  component: Tenancies,
+})
+
+const leadgenRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/leadgen',
+  component: Leadgen,
+})
+
 // Phase F — AI differentiation / moat
 const copilotRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
@@ -249,6 +285,15 @@ const conciergeRoute = createRoute({
   component: Concierge,
 })
 
+// Public, unauthenticated Smart Listing page (C1). Root-level, OUTSIDE
+// appLayoutRoute AND publicLayoutRoute — no sidebar, no auth, no
+// redirect-if-authed wrapper. The visitor surface for /l/<slug>/<id>.
+const publicListingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/l/$agencySlug/$propertyId',
+  component: PublicListing,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -264,6 +309,8 @@ export const routeTree = rootRoute.addChildren([
     propertiesRoute,
     propertyDetailRoute,
     propertyEditRoute,
+    projectsRoute,
+    projectDetailRoute,
     smartListingRoute,
     contactsRoute,
     contactDetailRoute,
@@ -274,7 +321,10 @@ export const routeTree = rootRoute.addChildren([
     documentsRoute,
     tasksRoute,
     mandatesRoute,
+    tenanciesRoute,
+    leadgenRoute,
     integrationsRoute,
+    gatewayRoute,
     publicationRoute,
     reportsRoute,
     settingsRoute,
@@ -285,6 +335,7 @@ export const routeTree = rootRoute.addChildren([
     insightsRoute,
     conciergeRoute,
   ]),
+  publicListingRoute,
   indexRoute,
   notFoundRoute,
 ])

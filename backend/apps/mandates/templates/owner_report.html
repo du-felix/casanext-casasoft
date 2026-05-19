@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="{{ language }}">
+<head>
+<meta charset="utf-8" />
+<style>
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: "{{ agency.name }} · Owner report"; font-size: 8pt; color: #94a3b8; } }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #0f172a; font-size: 10.5pt; line-height: 1.5; }
+  header { display:flex; justify-content:space-between; border-bottom:3px solid {{ accent }}; padding-bottom:10px; margin-bottom:18px; }
+  .agency-name { font-size:15pt; font-weight:700; }
+  h1 { font-size:19pt; margin:6px 0 2px; }
+  .sub { color:#64748b; font-size:9pt; }
+  .ref { font-family:"Courier New",monospace; font-size:9pt; color:#64748b; }
+  .kpis { display:flex; gap:10px; margin:18px 0; }
+  .kpi { flex:1; border:1px solid #e2e8f0; border-radius:6px; padding:12px; }
+  .kpi .n { font-size:20pt; font-weight:700; color:{{ accent }}; }
+  .kpi .l { font-size:8.5pt; color:#64748b; }
+  h2 { font-size:12pt; color:{{ accent }}; margin:20px 0 6px; }
+  table { width:100%; border-collapse:collapse; }
+  td,th { padding:6px 8px; border-bottom:1px solid #e2e8f0; font-size:9.5pt; text-align:left; }
+  th { color:#64748b; font-weight:600; }
+  footer { margin-top:24px; font-size:8.5pt; color:#64748b; border-top:1px solid #e2e8f0; padding-top:8px; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      {% if agency.logo_url %}<img src="{{ agency.logo_url }}" style="max-height:46px" alt="" />{% else %}<div class="agency-name">{{ agency.name }}</div>{% endif %}
+    </div>
+    <div class="ref">{{ property.reference }}</div>
+  </header>
+
+  <h1>Owner report — {{ period }}</h1>
+  <div class="sub">{{ property.title }} · {{ property.zip_code }} {{ property.city }}</div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="n">{{ kpis.inquiries }}</div><div class="l">Inquiries / leads</div></div>
+    <div class="kpi"><div class="n">{{ kpis.viewings }}</div><div class="l">Viewings held</div></div>
+    <div class="kpi"><div class="n">{{ kpis.days_on_market }}</div><div class="l">Days on market</div></div>
+    <div class="kpi"><div class="n">{{ kpis.portals_live }}</div><div class="l">Portals live</div></div>
+  </div>
+
+  <h2>Portal distribution</h2>
+  <table>
+    <tr><th>Portal</th><th>Status</th></tr>
+    {% for p in portals %}<tr><td>{{ p.portal }}</td><td>{{ p.status }}</td></tr>{% empty %}<tr><td colspan="2">Not yet published to external portals.</td></tr>{% endfor %}
+  </table>
+
+  <h2>Activity timeline</h2>
+  <table>
+    <tr><th>Date</th><th>Activity</th></tr>
+    {% for a in activities %}<tr><td>{{ a.when }}</td><td>{{ a.title }}</td></tr>{% empty %}<tr><td colspan="2">No recorded activity in this period.</td></tr>{% endfor %}
+  </table>
+
+  <footer>
+    Prepared by {{ agency.name }} for the property owner. Figures are drawn from the agency CRM
+    for the reporting period and exclude portal view counts where the portal provides no data feed.
+  </footer>
+</body>
+</html>

@@ -11,6 +11,7 @@ from apps.leads.models import Lead
 from apps.properties.models import Property
 from apps.tasks.models import Task
 from apps.viewings.models import Viewing
+from apps.agencies.plz import flag_suspicious_plz
 
 router = Router(tags=["dashboard"])
 
@@ -78,6 +79,9 @@ def stats(request: HttpRequest):
     open_tasks = tasks.filter(status="open").count()
     urgent_tasks = tasks.filter(status="open", priority="urgent").count()
 
+    # Postal-code data quality
+    bad_plz_count = _count_suspicious_plz(properties, contacts)
+
     return {
         "counts": {
             "properties_total": properties.count(),
@@ -100,11 +104,23 @@ def stats(request: HttpRequest):
             {"status": s, "count": c} for s, c in by_status.items()
         ],
         "upcoming_birthdays": upcoming_birthdays[:8],
-        "alerts": _build_alerts(properties, leads, viewings, today),
+        "alerts": _build_alerts(properties, leads, viewings, today, bad_plz_count),
     }
 
 
-def _build_alerts(properties, leads, viewings, today):
+def _count_suspicious_plz(properties, contacts) -> int:
+    """Count Property + Contact records with suspicious Swiss PLZ values."""
+    count = 0
+    for p in properties.only("zip_code", "country"):
+        if flag_suspicious_plz(p.zip_code, getattr(p, "country", "CH")):
+            count += 1
+    for c in contacts.only("zip_code", "country"):
+        if flag_suspicious_plz(c.zip_code, getattr(c, "country", "CH")):
+            count += 1
+    return count
+
+
+def _build_alerts(properties, leads, viewings, today, bad_plz_count: int = 0):
     """A few alert-worthy items for the dashboard."""
     alerts = []
     # Listings sitting too long
@@ -146,6 +162,16 @@ def _build_alerts(properties, leads, viewings, today):
                 "kind": "warning",
                 "title": f"{stale_leads} stale leads (>14 days)",
                 "body": "Reach out before they go cold.",
+            }
+        )
+
+    # Postal-code data quality
+    if bad_plz_count > 0:
+        alerts.append(
+            {
+                "kind": "info",
+                "title": f"{bad_plz_count} records with suspicious Swiss PLZ",
+                "body": "Check properties and contacts for missing or malformed postal codes.",
             }
         )
 

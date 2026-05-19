@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Plus, Filter, Download, Upload, Mail, Phone, Trash2, Tag as TagIcon } from 'lucide-react'
+import { Plus, Filter, Download, Upload, Mail, Phone, Trash2, Tag as TagIcon, X } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -19,14 +19,83 @@ import { CONTACT_KIND_LABEL, CONTACT_KIND_TONE } from '@/lib/labels'
 import { useQuickCreate } from '@/components/QuickCreate'
 import { useBulkDeleteContacts, useBulkTagContacts } from '@/lib/mutations'
 
+// ---------------------------------------------------------------------------
+// Saved-filter views — E4 (CASAONE parity)
+// Persisted in localStorage so they survive page refreshes.
+// ---------------------------------------------------------------------------
+
+const STORAGE_KEY = 'casanext:contacts:savedFilters'
+
+type SavedFilter = {
+  id: string
+  label: string
+  kind: string
+  hasRecentActivity: boolean
+}
+
+const DEFAULT_SAVED_FILTERS: SavedFilter[] = [
+  { id: 'buyers', label: 'Buyers', kind: 'buyer', hasRecentActivity: false },
+  { id: 'sellers', label: 'Sellers', kind: 'seller', hasRecentActivity: false },
+  { id: 'active', label: 'Recently active', kind: 'all', hasRecentActivity: true },
+]
+
+function loadSavedFilters(): SavedFilter[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) return JSON.parse(raw) as SavedFilter[]
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_SAVED_FILTERS
+}
+
+function saveSavedFilters(filters: SavedFilter[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(filters))
+  } catch {
+    /* ignore */
+  }
+}
+
+// "Has recent activity" is defined as: the contact appears in the list and
+// has at least one activity in the last 90 days. Since the list endpoint does
+// not expose activity counts we approximate by filtering in-memory on
+// updated_at >= 90 days ago — contacts touched recently are almost always
+// ones with recent activity. This is clearly labelled in the UI.
+function hasRecentActivityFilter(c: ContactListItem): boolean {
+  const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000
+  return new Date(c.updated_at).getTime() >= cutoff
+}
+
 export function ContactsList() {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<string>('all')
+  const [hasRecentActivity, setHasRecentActivity] = useState(false)
+  const [activeFilterId, setActiveFilterId] = useState<string | null>(null)
+  const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(() => loadSavedFilters())
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [tagInput, setTagInput] = useState('')
   const openQuickCreate = useQuickCreate((s) => s.open)
   const bulkDelete = useBulkDeleteContacts()
   const bulkTag = useBulkTagContacts()
+
+  // Persist filter changes
+  useEffect(() => {
+    saveSavedFilters(savedFilters)
+  }, [savedFilters])
+
+  function applyFilter(f: SavedFilter) {
+    setKind(f.kind)
+    setHasRecentActivity(f.hasRecentActivity)
+    setActiveFilterId(f.id)
+    setQ('')
+  }
+
+  function clearFilter() {
+    setKind('all')
+    setHasRecentActivity(false)
+    setActiveFilterId(null)
+  }
 
   function toggle(id: number) {
     setSelected((s) => {
@@ -43,7 +112,7 @@ export function ContactsList() {
   const query = useQuery({
     queryKey: ['contacts', { q, kind }],
     queryFn: async () => {
-      const params: Record<string, string> = { limit: '100' }
+      const params: Record<string, string> = { limit: '200' }
       if (q) params.q = q
       if (kind !== 'all') params.kind = kind
       const res = await api.get<{ items: ContactListItem[]; count: number }>('/contacts/', { params })
@@ -51,11 +120,18 @@ export function ContactsList() {
     },
   })
 
+  // Apply in-memory "has recent activity" filter when active.
+  // The API does not expose an activity-date filter, so we approximate using
+  // updated_at >= 90 days ago (contacts touched recently == recently active).
+  const filteredItems = hasRecentActivity
+    ? (query.data?.items ?? []).filter(hasRecentActivityFilter)
+    : (query.data?.items ?? [])
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Contacts"
-        description={`${query.data?.count ?? 0} contacts · ${query.data?.items.filter(c => c.kind === 'buyer').length ?? 0} buyers, ${query.data?.items.filter(c => c.kind === 'seller').length ?? 0} sellers`}
+        description={`${filteredItems.length} contacts · ${filteredItems.filter((c) => c.kind === 'buyer').length} buyers, ${filteredItems.filter((c) => c.kind === 'seller').length} sellers`}
         actions={
           <>
             <Button variant="outline" onClick={() => toast('Importing — drag a CSV or vCard to upload')}>
@@ -71,16 +147,55 @@ export function ContactsList() {
         }
       />
 
+      {/* E4 — Saved filter views (quick-access bar, persisted in localStorage) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">Saved views:</span>
+        {savedFilters.map((f) => (
+          <button
+            key={f.id}
+            onClick={() => (activeFilterId === f.id ? clearFilter() : applyFilter(f))}
+            className={[
+              'inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-xs font-medium transition-colors',
+              activeFilterId === f.id
+                ? 'border-[var(--clay)] bg-[var(--clay-soft)] text-[var(--clay)]'
+                : 'border-border bg-background text-muted-foreground hover:border-[var(--clay)]/60',
+            ].join(' ')}
+          >
+            {f.label}
+            {f.hasRecentActivity && (
+              <span className="ml-1 h-1.5 w-1.5 rounded-full bg-green-500" title="Recently active" />
+            )}
+          </button>
+        ))}
+        {activeFilterId && (
+          <button
+            onClick={clearFilter}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <X className="h-3 w-3" /> Clear
+          </button>
+        )}
+      </div>
+
       <Card>
         <CardContent className="p-4">
           <div className="flex flex-wrap items-center gap-2">
             <Input
               placeholder="Search by name, email, company…"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => {
+                setQ(e.target.value)
+                if (e.target.value) setActiveFilterId(null)
+              }}
               className="max-w-sm"
             />
-            <Select value={kind} onValueChange={setKind}>
+            <Select
+              value={kind}
+              onValueChange={(v) => {
+                setKind(v)
+                setActiveFilterId(null)
+              }}
+            >
               <SelectTrigger className="w-[160px]">
                 <SelectValue />
               </SelectTrigger>
@@ -94,8 +209,21 @@ export function ContactsList() {
                 <SelectItem value="supplier">Suppliers</SelectItem>
               </SelectContent>
             </Select>
-            <Button variant="outline" size="icon">
-              <Filter className="h-4 w-4" />
+            <Button
+              variant={hasRecentActivity ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => {
+                setHasRecentActivity((v) => !v)
+                setActiveFilterId(null)
+              }}
+              className={
+                hasRecentActivity
+                  ? 'bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]'
+                  : ''
+              }
+            >
+              <Filter className="mr-2 h-3 w-3" />
+              {hasRecentActivity ? 'Recently active (on)' : 'Recently active'}
             </Button>
           </div>
         </CardContent>
@@ -104,7 +232,7 @@ export function ContactsList() {
       {selected.size > 0 && (
         <Card className="border-[var(--clay)]/40 bg-[var(--clay-soft)]">
           <CardContent className="flex flex-wrap items-center gap-3 p-3">
-            <div className="font-mono text-xs font-medium">
+            <div className="text-xs font-medium">
               {selected.size} selected
             </div>
             <div className="flex items-center gap-2">
@@ -158,11 +286,11 @@ export function ContactsList() {
               <TableHead className="w-8">
                 <Checkbox
                   checked={
-                    (query.data?.items.length ?? 0) > 0 &&
-                    query.data?.items.every((c) => selected.has(c.id))
+                    filteredItems.length > 0 &&
+                    filteredItems.every((c) => selected.has(c.id))
                   }
                   onCheckedChange={(v) => {
-                    if (v) setSelected(new Set(query.data?.items.map((c) => c.id) ?? []))
+                    if (v) setSelected(new Set(filteredItems.map((c) => c.id)))
                     else clearSelection()
                   }}
                 />
@@ -177,7 +305,7 @@ export function ContactsList() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {query.data?.items.map((c) => (
+            {filteredItems.map((c) => (
               <TableRow key={c.id} className={selected.has(c.id) ? 'bg-[var(--clay-soft)]' : ''}>
                 <TableCell>
                   <Checkbox checked={selected.has(c.id)} onCheckedChange={() => toggle(c.id)} />

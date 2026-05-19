@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ page.title }} — {{ agency.name }}</title>
+  <meta name="description" content="{{ page.title }}. {{ agency.name }} — {{ agency.city }}." />
+  <!-- Crawlable: real HTML, no JS required to render text content. -->
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Geist', system-ui, -apple-system, sans-serif;
+      color: #0f172a;
+      background: #f8fafc;
+      line-height: 1.6;
+    }
+    .container { max-width: 720px; margin: 0 auto; padding: 0 1.5rem; }
+    header {
+      background: #fff;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 1rem 0;
+    }
+    header .inner { display: flex; align-items: center; gap: 0.75rem; }
+    header .logo {
+      width: 2rem; height: 2rem;
+      background: #0f172a;
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 0.75rem; font-weight: 700;
+    }
+    header h1 { font-size: 1rem; font-weight: 600; }
+    .hero {
+      background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+      color: #fff;
+      padding: 4rem 0;
+      text-align: center;
+    }
+    .hero h2 { font-size: 2rem; font-weight: 700; line-height: 1.2; margin-bottom: 1rem; }
+    .hero p { font-size: 1.1rem; color: #cbd5e1; }
+    .blocks { padding: 3rem 0; }
+    .block { margin-bottom: 2rem; }
+    .block-text { background: #fff; border-radius: 12px; padding: 1.5rem; border: 1px solid #e2e8f0; }
+    .block-text h3 { font-size: 1.2rem; font-weight: 600; margin-bottom: 0.5rem; }
+    .capture-form {
+      background: #fff;
+      border-radius: 12px;
+      padding: 2rem;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+    }
+    .capture-form h3 { font-size: 1.25rem; font-weight: 700; margin-bottom: 1.5rem; }
+    .form-row { margin-bottom: 1rem; }
+    .form-row label { display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem; }
+    .form-row input, .form-row textarea {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0.625rem 0.75rem;
+      font-size: 0.9375rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .form-row input:focus, .form-row textarea:focus { border-color: oklch(0.56 0.21 285); }
+    .submit-btn {
+      background: oklch(0.56 0.21 285);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      transition: background 0.15s;
+    }
+    .submit-btn:hover { background: oklch(0.50 0.21 285); }
+    .success-msg {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+      color: #166534;
+      font-weight: 500;
+      display: none;
+    }
+    footer {
+      text-align: center;
+      padding: 2rem 0;
+      color: #64748b;
+      font-size: 0.8125rem;
+      border-top: 1px solid #e2e8f0;
+    }
+    @media (max-width: 600px) {
+      .hero h2 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="inner">
+        <div class="logo">{{ agency.name|first|upper }}</div>
+        <h1>{{ agency.name }}</h1>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container">
+      <h2>{{ page.title }}</h2>
+      {% for block in blocks %}
+        {% if block.type == "hero" %}
+          {% if block.subtitle %}<p>{{ block.subtitle }}</p>{% endif %}
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <main class="blocks">
+    <div class="container">
+      {% for block in blocks %}
+        {% if block.type == "text" %}
+        <div class="block block-text">
+          {% if block.heading %}<h3>{{ block.heading }}</h3>{% endif %}
+          {% if block.body %}<p>{{ block.body }}</p>{% endif %}
+        </div>
+        {% endif %}
+      {% endfor %}
+
+      <!-- Lead capture form — renders for any page; submit posts to the API. -->
+      <div class="block capture-form" id="capture-form">
+        <h3>{% if lead_magnet_title %}{{ lead_magnet_title }}{% else %}Kontaktformular{% endif %}</h3>
+        <div class="success-msg" id="success-msg">
+          Vielen Dank — wir melden uns in Kürze bei Ihnen!
+        </div>
+        <form id="lp-form">
+          <div style="display:flex;gap:1rem;">
+            <div class="form-row" style="flex:1;">
+              <label for="first_name">Vorname</label>
+              <input type="text" id="first_name" name="first_name" placeholder="Max" />
+            </div>
+            <div class="form-row" style="flex:1;">
+              <label for="last_name">Nachname</label>
+              <input type="text" id="last_name" name="last_name" placeholder="Mustermann" />
+            </div>
+          </div>
+          <div class="form-row">
+            <label for="email">E-Mail</label>
+            <input type="email" id="email" name="email" placeholder="max@beispiel.ch" />
+          </div>
+          <div class="form-row">
+            <label for="phone">Telefon (optional)</label>
+            <input type="tel" id="phone" name="phone" placeholder="+41 79 000 00 00" />
+          </div>
+          <div class="form-row">
+            <label for="notes">Nachricht (optional)</label>
+            <textarea id="notes" name="notes" rows="3" placeholder="Ihre Nachricht…"></textarea>
+          </div>
+          <button type="submit" class="submit-btn">Absenden</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      {{ agency.name }}{% if agency.city %} · {{ agency.city }}{% endif %}
+      {% if agency.email %} · {{ agency.email }}{% endif %}
+    </div>
+  </footer>
+
+  <script>
+    // Progressive enhancement: form submits to the JSON API.
+    // The page renders fully without JS (crawlable), and JS only enhances UX.
+    document.getElementById('lp-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const form = e.target;
+      const btn = form.querySelector('.submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Wird gesendet…';
+      const data = {
+        first_name: form.first_name.value.trim(),
+        last_name: form.last_name.value.trim(),
+        email: form.email.value.trim(),
+        phone: form.phone.value.trim(),
+        notes: form.notes.value.trim(),
+      };
+      try {
+        const resp = await fetch('{{ submit_url }}', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(data),
+        });
+        if (resp.ok) {
+          form.style.display = 'none';
+          document.getElementById('success-msg').style.display = 'block';
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Absenden';
+          alert('Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut.');
+        }
+      } catch(err) {
+        btn.disabled = false;
+        btn.textContent = 'Absenden';
+      }
+    });
+  </script>
+</body>
+</html>

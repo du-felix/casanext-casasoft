@@ -115,6 +115,17 @@ class SearchProfile(models.Model):
     required_features = models.JSONField(default=list, blank=True)  # ["balcony","garage"]
     notes = models.TextField(blank=True)
 
+    # E4: Polygon / location-based search profiles.
+    # GeoJSON polygon as plain JSON (no geodjango dependency). When set,
+    # matching.py runs a pure-Python point-in-polygon test against the
+    # property's lat/lng before the attribute score is computed.
+    # Example value: {"type":"Polygon","coordinates":[[[8.5,47.3],...,[8.5,47.3]]]}
+    polygon_geojson = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Optional GeoJSON Polygon restricting where the buyer looks.",
+    )
+
     notify_email = models.BooleanField(default=True)
     notify_in_app = models.BooleanField(default=True)
 
@@ -126,6 +137,40 @@ class SearchProfile(models.Model):
 
     def __str__(self) -> str:
         return f"{self.title} ({self.contact.display_name})"
+
+
+class BuyerProfile(models.Model):
+    """An LLM-distilled, evolving understanding of what a buyer actually wants.
+
+    One row per contact (nullable — only buyers/prospects with enough signal
+    get one). Unlike the static `SearchProfile` (an explicit wish-list the
+    agent typed in) this is *derived* from behaviour: activity timeline,
+    email history, viewings attended, cross-listing inquiries. It is
+    re-computed (debounced) whenever new activity is logged so it "evolves."
+
+    `signals_json` holds the structured extraction (needs / concerns /
+    budget flexibility / intent / cross-listing interest). `budget_estimate`
+    is fed back into `apps/ai/matching.py` scoring.
+    """
+
+    contact = models.OneToOneField(
+        Contact, on_delete=models.CASCADE, related_name="buyer_profile"
+    )
+    summary = models.TextField(blank=True)
+    signals_json = models.JSONField(default=dict, blank=True)
+    budget_estimate = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    confidence = models.FloatField(default=0.0)  # 0..1, model self-assessed
+    refreshed_at = models.DateTimeField(null=True, blank=True)  # last refresh() run
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"BuyerProfile<{self.contact.display_name}>"
 
 
 class ContactActivity(models.Model):
@@ -155,3 +200,30 @@ class ContactActivity(models.Model):
     class Meta:
         ordering = ["-occurred_at"]
         verbose_name_plural = "Contact activities"
+
+
+class ContactMortgage(models.Model):
+    """Mortgage detail stored against a contact (E4 — CASAONE CRM parity)."""
+
+    contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="mortgages")
+
+    lender = models.CharField(max_length=200, blank=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    rate = models.DecimalField(
+        max_digits=6,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text="Annual interest rate as a decimal, e.g. 0.0175 = 1.75 %",
+    )
+    term_end = models.DateField(null=True, blank=True, help_text="Date when the fixed-rate term expires")
+    notes = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["term_end", "-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.lender or 'Mortgage'} ({self.contact})"
