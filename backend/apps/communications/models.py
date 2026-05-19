@@ -197,6 +197,11 @@ class EmailMessage(models.Model):
     )
 
     thread_id = models.CharField(max_length=120, blank=True, db_index=True)
+    # RFC822 Message-ID of the source email — used to dedupe on re-scan so an
+    # archive backfill is idempotent. Blank for seeded / synthetic rows.
+    source_message_id = models.CharField(max_length=400, blank=True, db_index=True)
+    # Surfaced by the archive scan: this row resurrected a dormant contact/lead.
+    is_recovered = models.BooleanField(default=False)
     from_name = models.CharField(max_length=200, blank=True)
     from_address = models.CharField(max_length=200, blank=True)
     subject = models.CharField(max_length=400, blank=True)

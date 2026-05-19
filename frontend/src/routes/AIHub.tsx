@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   Sparkles,
   Wand2,
@@ -12,6 +12,13 @@ import {
   Brain,
   Loader2,
   AlertCircle,
+  Square,
+  CalendarClock,
+  ListTodo,
+  StickyNote,
+  Check,
+  RefreshCw,
+  Inbox,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -20,6 +27,7 @@ import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Input } from '@/components/ui/input'
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { IntegrationGate } from '@/components/IntegrationGate'
 import {
   useAIUsage,
@@ -30,6 +38,14 @@ import {
   useMatchBuyer,
   type MatchRow,
 } from '@/lib/ai'
+import {
+  useVoiceTranscribe,
+  useApplyVoiceAction,
+  useInboxScan,
+  aiErrorDetail,
+  type VoiceAction,
+  type InboxScanOut,
+} from '@/lib/multimodal'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import type { PropertyListItem } from '@/lib/types'
@@ -162,14 +178,14 @@ export function AIHub() {
                 <Mic className="h-5 w-5 text-[var(--clay)]" /> Voice memos
               </CardTitle>
               <CardDescription>
-                Dictate viewing notes from your car. Requires a speech-to-text provider (Whisper).
+                Dictate viewing notes from your car. Whisper transcribes; the LLM
+                proposes follow-up actions you apply with one click.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <NotYetWired
-                label="Voice transcription"
-                detail="Whisper integration isn't wired in this pass. ~20 lines once a provider is chosen."
-              />
+              <IntegrationGate provider="whisper">
+                <VoiceNotesPanel />
+              </IntegrationGate>
             </CardContent>
           </Card>
         </TabsContent>
@@ -185,10 +201,9 @@ export function AIHub() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <NotYetWired
-                label="Email scan"
-                detail="Requires a connected email provider (Gmail / M365 / IMAP) and the inbox sync pipeline. Configure one in Integrations to unlock this tab."
-              />
+              <IntegrationGate provider="imap">
+                <EmailScanPanel />
+              </IntegrationGate>
             </CardContent>
           </Card>
         </TabsContent>
@@ -206,21 +221,6 @@ function KpiCard({ label, value, icon: Icon }: { label: string; value: string; i
           <Icon className="h-4 w-4 text-[var(--clay)]" />
         </div>
         <div className="mt-2 text-2xl font-semibold tabular-nums">{value}</div>
-      </CardContent>
-    </Card>
-  )
-}
-
-function NotYetWired({ label, detail }: { label: string; detail: string }) {
-  return (
-    <Card className="border-dashed bg-muted/30">
-      <CardContent className="flex flex-col items-start gap-2 py-6">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <AlertCircle className="h-4 w-4" />
-          <span className="text-xs font-medium uppercase tracking-wide">Not wired yet</span>
-        </div>
-        <div className="text-base font-semibold tracking-tight">{label}</div>
-        <p className="max-w-prose text-sm text-muted-foreground">{detail}</p>
       </CardContent>
     </Card>
   )
@@ -582,6 +582,397 @@ function ExtractPanel() {
             ))}
           </CardContent>
         </Card>
+      )}
+    </div>
+  )
+}
+
+function HonestErrorAlert({ error }: { error: unknown }) {
+  const e = error as { response?: { status?: number } }
+  const status = e?.response?.status
+  const title =
+    status === 503
+      ? 'AI provider not configured'
+      : status === 501
+        ? 'Server capability unavailable'
+        : status === 422
+          ? 'Input could not be used'
+          : 'Request failed'
+  return (
+    <Alert variant="destructive">
+      <AlertCircle className="h-4 w-4" />
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>
+        {aiErrorDetail(error, 'The server returned an error. Nothing was generated.')}
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+function VoiceNotesPanel() {
+  const [file, setFile] = useState<File | Blob | null>(null)
+  const [fileName, setFileName] = useState<string>('')
+  const [transcript, setTranscript] = useState('')
+  const [actions, setActions] = useState<VoiceAction[]>([])
+  const [applied, setApplied] = useState<Record<number, string>>({})
+  const [recording, setRecording] = useState(false)
+  const [recError, setRecError] = useState<string | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const chunksRef = useRef<BlobPart[]>([])
+  const transcribe = useVoiceTranscribe()
+  const applyAction = useApplyVoiceAction()
+
+  // Progressive enhancement: mic capture only when the browser supports it.
+  const canRecord =
+    typeof navigator !== 'undefined' &&
+    !!navigator.mediaDevices &&
+    typeof navigator.mediaDevices.getUserMedia === 'function' &&
+    typeof window !== 'undefined' &&
+    typeof window.MediaRecorder !== 'undefined'
+
+  useEffect(() => {
+    return () => {
+      const rec = recorderRef.current
+      if (rec && rec.state !== 'inactive') rec.stop()
+    }
+  }, [])
+
+  const startRecording = async () => {
+    setRecError(null)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      chunksRef.current = []
+      const rec = new MediaRecorder(stream)
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data)
+      }
+      rec.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' })
+        setFile(blob)
+        setFileName('mic-recording.webm')
+        stream.getTracks().forEach((t) => t.stop())
+      }
+      rec.start()
+      recorderRef.current = rec
+      setRecording(true)
+    } catch {
+      setRecError('Microphone access was denied. Upload an audio file instead.')
+    }
+  }
+
+  const stopRecording = () => {
+    const rec = recorderRef.current
+    if (rec && rec.state !== 'inactive') rec.stop()
+    setRecording(false)
+  }
+
+  const submit = () => {
+    if (!file) return
+    setTranscript('')
+    setActions([])
+    setApplied({})
+    transcribe.mutate(file, {
+      onSuccess: (d) => {
+        setTranscript(d.transcript)
+        setActions(d.actions || [])
+      },
+    })
+  }
+
+  const apply = (idx: number, a: VoiceAction) => {
+    applyAction.mutate(a, {
+      onSuccess: (d) => setApplied((m) => ({ ...m, [idx]: d.label })),
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-3">
+          <div>
+            <div className="text-xs font-medium text-muted-foreground">Audio file</div>
+            <label className="mt-1 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-border bg-muted/30 p-6 text-center transition-colors hover:border-[var(--clay)] hover:bg-[var(--clay-soft)]">
+              <Mic className="h-6 w-6 text-muted-foreground" />
+              <div className="text-sm font-medium">
+                {fileName || 'Choose a voice note'}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                m4a / mp3 / wav / webm — narration only, no images altered
+              </div>
+              <Input
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) {
+                    setFile(f)
+                    setFileName(f.name)
+                  }
+                }}
+              />
+            </label>
+          </div>
+
+          {canRecord && (
+            <div className="flex flex-wrap items-center gap-2">
+              {!recording ? (
+                <Button variant="outline" size="sm" onClick={startRecording}>
+                  <Mic className="mr-2 h-4 w-4" /> Record from mic
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" onClick={stopRecording}>
+                  <Square className="mr-2 h-4 w-4 animate-pulse text-destructive" /> Stop recording
+                </Button>
+              )}
+              {recording && (
+                <span className="text-xs text-muted-foreground">Recording…</span>
+              )}
+            </div>
+          )}
+          {recError && (
+            <p className="text-xs text-muted-foreground">{recError}</p>
+          )}
+
+          <Button
+            disabled={!file || transcribe.isPending}
+            onClick={submit}
+            className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+          >
+            {transcribe.isPending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Transcribing
+              </>
+            ) : (
+              <>
+                <Mic className="mr-2 h-4 w-4" /> Transcribe
+              </>
+            )}
+          </Button>
+        </div>
+
+        <div className="space-y-3">
+          <div className="rounded-md border bg-[var(--clay-soft)] p-4 text-xs">
+            <div className="flex items-center gap-1.5 font-medium text-[var(--clay)]">
+              <Sparkles className="h-3 w-3" /> Honest about limits
+            </div>
+            <ul className="mt-2 space-y-1.5 text-muted-foreground">
+              <li className="flex items-start gap-2">
+                <MessageSquare className="mt-0.5 h-3 w-3" />
+                {canRecord
+                  ? 'In-browser recording when supported; file upload otherwise.'
+                  : 'This browser lacks MediaRecorder — upload a file instead.'}
+              </li>
+              <li className="flex items-start gap-2">
+                <FileText className="mt-0.5 h-3 w-3" />
+                No Whisper key configured → you get a real 501, not a fake transcript.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      {transcribe.isError && <HonestErrorAlert error={transcribe.error} />}
+
+      {transcript && (
+        <div>
+          <div className="text-xs font-medium text-muted-foreground">Transcript</div>
+          <Textarea
+            value={transcript}
+            readOnly
+            rows={8}
+            className="mt-1 font-sans"
+          />
+        </div>
+      )}
+
+      {transcript && actions.length === 0 && (
+        <p className="text-xs text-muted-foreground">
+          No follow-up actions detected in this memo (or AI not configured —
+          the transcript is still real).
+        </p>
+      )}
+
+      {actions.length > 0 && (
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-muted-foreground">
+            Detected actions · review before applying — nothing is created until you click
+          </div>
+          <div className="space-y-2">
+            {actions.map((a, i) => {
+              const Icon =
+                a.type === 'viewing'
+                  ? CalendarClock
+                  : a.type === 'task'
+                    ? ListTodo
+                    : StickyNote
+              const done = applied[i]
+              return (
+                <div
+                  key={i}
+                  className="flex items-start gap-3 rounded-md border bg-card p-3"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[var(--clay-soft-strong)] text-[var(--clay)]">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{a.title}</span>
+                      <Badge variant="outline" className="text-[10px] capitalize">
+                        {a.type}
+                      </Badge>
+                      {a.when && (
+                        <span className="text-xs text-muted-foreground">
+                          {a.when.replace('T', ' ').slice(0, 16)}
+                        </span>
+                      )}
+                      {a.property_ref && (
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {a.property_ref}
+                        </span>
+                      )}
+                    </div>
+                    {a.detail && (
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        {a.detail}
+                      </div>
+                    )}
+                  </div>
+                  {done ? (
+                    <Badge className="gap-1 bg-[var(--clay-soft-strong)] text-[var(--clay)] hover:bg-[var(--clay-soft-strong)]">
+                      <Check className="h-3 w-3" /> {done}
+                    </Badge>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={applyAction.isPending}
+                      onClick={() => apply(i, a)}
+                    >
+                      {applyAction.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        'Apply'
+                      )}
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EmailScanPanel() {
+  const [since, setSince] = useState(365)
+  const [result, setResult] = useState<InboxScanOut | null>(null)
+  const scan = useInboxScan()
+
+  const SINCE_OPTS: { value: number; label: string }[] = [
+    { value: 90, label: 'Last 90 days' },
+    { value: 365, label: 'Last 12 months' },
+    { value: 365 * 3, label: 'Last 3 years' },
+    { value: 365 * 10, label: 'Full archive (10y)' },
+  ]
+
+  const run = () => {
+    setResult(null)
+    scan.mutate(since, { onSuccess: (d) => setResult(d) })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-[200px] space-y-1.5">
+          <div className="text-xs font-medium text-muted-foreground">
+            Look-back window
+          </div>
+          <select
+            className="block w-full rounded-md border bg-background px-3 py-2 text-sm"
+            value={since}
+            onChange={(e) => setSince(Number(e.target.value))}
+          >
+            {SINCE_OPTS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button
+          onClick={run}
+          disabled={scan.isPending}
+          className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+        >
+          {scan.isPending ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Scanning archive
+            </>
+          ) : (
+            <>
+              <RefreshCw className="mr-2 h-4 w-4" /> Run scan
+            </>
+          )}
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          Synchronous for the demo — large archives take a moment. Deep scans
+          can also run via{' '}
+          <code className="font-mono text-[11px]">manage.py scan_inbox</code>.
+        </span>
+      </div>
+
+      {result && (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              { label: 'Fetched', value: result.fetched, icon: Inbox },
+              { label: 'New messages', value: result.created, icon: Mail },
+              { label: 'Duplicates', value: result.duplicates, icon: RefreshCw },
+              { label: 'Contacts linked', value: result.contacts_linked, icon: MessageSquare },
+              { label: 'Contacts created', value: result.contacts_created, icon: Sparkles },
+              { label: 'Recovered', value: result.recovered, icon: Zap },
+            ].map((s) => (
+              <Card key={s.label}>
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      {s.label}
+                    </div>
+                    <s.icon className="h-3.5 w-3.5 text-[var(--clay)]" />
+                  </div>
+                  <div className="mt-1.5 text-xl font-semibold tabular-nums">
+                    {s.value}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          {result.errors.length > 0 && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Scan reported issues</AlertTitle>
+              <AlertDescription>
+                <ul className="mt-1 list-disc pl-4 text-xs">
+                  {result.errors.map((e, i) => (
+                    <li key={i}>{e}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+          {result.recovered > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {result.recovered} dormant contact
+              {result.recovered === 1 ? '' : 's'}/lead
+              {result.recovered === 1 ? '' : 's'} re-opened and flagged{' '}
+              <span className="font-medium text-[var(--clay)]">recovered</span> —
+              find them in Contacts and the pipeline.
+            </p>
+          )}
+        </>
       )}
     </div>
   )
