@@ -22,6 +22,7 @@ from apps.properties.api import router as properties_router
 from apps.public.api import router as public_router
 from apps.tasks.api import router as tasks_router
 from apps.viewings.api import router as viewings_router
+from apps.website.api import router as website_router
 
 api = NinjaAPI(
     title="Casanext API",
@@ -56,3 +57,6 @@ api.add_router("/compliance", compliance_router, auth=django_auth)
 # on purpose: anonymous website visitors must reach it. Endpoint is throttled
 # per-IP and only ever reads one property + its agency (server-built context).
 api.add_router("/public", public_router)
+
+# D1 — Public website config (authenticated; Settings tab)
+api.add_router("/website", website_router, auth=django_auth)

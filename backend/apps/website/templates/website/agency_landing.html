@@ -1,0 +1,126 @@
+{% extends "website/base.html" %}
+
+{% block description %}{{ agency.name }} — Active real estate listings in {{ agency.city }}{% if agency.zip_code %} {{ agency.zip_code }}{% endif %}. Contact us for viewings.{% endblock %}
+
+{% block og_extra %}
+<meta property="og:description" content="{{ agency.name }} — Real estate in {{ agency.city }}. {{ listing_cards|length }} active listing(s)." />
+{% endblock %}
+
+{% block head_extra %}
+<!-- JSON-LD: RealEstateAgent structured data -->
+<script type="application/ld+json">{{ jsonld_agent }}</script>
+{% if jsonld_faq %}
+<!-- JSON-LD: FAQPage structured data -->
+<script type="application/ld+json">{{ jsonld_faq }}</script>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="container">
+
+  <!-- ── Hero ── -->
+  <section class="hero" aria-labelledby="agency-heading">
+    <h1 id="agency-heading">{{ agency.name }}</h1>
+    <p class="tagline">
+      {% if cfg.tagline %}
+        {{ cfg.tagline }}
+      {% else %}
+        Ihr Immobilienmakler{% if agency.city %} in {{ agency.city }}{% endif %}.
+      {% endif %}
+    </p>
+
+    {% if agency.email or agency.phone %}
+    <div class="contact-strip" role="complementary" aria-label="Agency contact information">
+      {% if agency.email %}
+      <div>
+        <div class="label">Email</div>
+        <div class="value"><a href="mailto:{{ agency.email }}">{{ agency.email }}</a></div>
+      </div>
+      {% endif %}
+      {% if agency.phone %}
+      <div>
+        <div class="label">Phone</div>
+        <div class="value"><a href="tel:{{ agency.phone }}">{{ agency.phone }}</a></div>
+      </div>
+      {% endif %}
+      {% if agency.city %}
+      <div>
+        <div class="label">Location</div>
+        <div class="value">{% if agency.street %}{{ agency.street }}, {% endif %}{{ agency.city }}{% if agency.zip_code %} {{ agency.zip_code }}{% endif %}</div>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ── Active Listings ── -->
+  {% if listing_cards %}
+  <section class="section" aria-labelledby="listings-heading">
+    <h2 id="listings-heading">Active Listings <span class="text-muted">({{ listing_cards|length }})</span></h2>
+    <p class="text-muted" style="margin: 0.5rem 0 1.5rem;">
+      All properties currently available for sale or rent.
+    </p>
+
+    <div class="grid-listings" role="list">
+      {% for card in listing_cards %}
+      <article class="card" role="listitem" itemscope itemtype="https://schema.org/Offer">
+        <a href="{{ card.url }}" aria-label="{{ card.prop.title }} — {{ card.price }}">
+          <div class="photo-aspect">
+            {% if card.photo %}
+            <img
+              src="{{ card.photo }}"
+              alt="{{ card.prop.title }}{% if card.prop.city %} in {{ card.prop.city }}{% endif %}{% if card.prop.rooms %}, {{ card.prop.rooms }} rooms{% endif %}{% if card.prop.living_surface %}, {{ card.prop.living_surface }} m²{% endif %}"
+              loading="lazy"
+              width="400"
+              height="300"
+            />
+            {% else %}
+            <div class="photo-placeholder" aria-hidden="true">No photo</div>
+            {% endif %}
+          </div>
+          <div class="card-body">
+            <h3 class="card-title" itemprop="name">{{ card.prop.title }}</h3>
+            <p class="card-meta">
+              {% if card.prop.city %}{{ card.prop.city }}{% endif %}
+              {% if card.prop.zip_code %} {{ card.prop.zip_code }}{% endif %}
+              {% if card.prop.rooms %} · {{ card.prop.rooms }} rooms{% endif %}
+              {% if card.prop.living_surface %} · {{ card.prop.living_surface }} m²{% endif %}
+            </p>
+            {% if card.price %}
+            <p class="card-price" itemprop="price">{{ card.price }}</p>
+            {% endif %}
+            <div style="margin-top:0.5rem;">
+              <span class="badge">{{ card.prop.get_property_type_display }}</span>
+              <span class="badge" style="margin-left:0.25rem;">{{ card.prop.get_offer_type_display }}</span>
+            </div>
+          </div>
+        </a>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% else %}
+  <section class="section">
+    <p class="text-muted">No active listings at the moment. Please check back soon or contact us directly.</p>
+  </section>
+  {% endif %}
+
+  <!-- ── FAQ ── -->
+  {% if faq_items %}
+  <section class="section" aria-labelledby="faq-heading">
+    <h2 id="faq-heading">Frequently Asked Questions</h2>
+    <div style="margin-top:1.5rem;">
+      {% for item in faq_items %}
+      {% if item.question and item.answer %}
+      <div class="faq-item">
+        <h3 class="faq-question">{{ item.question }}</h3>
+        <p class="faq-answer">{{ item.answer }}</p>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+</div>
+{% endblock %}

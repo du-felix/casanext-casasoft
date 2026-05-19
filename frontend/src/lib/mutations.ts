@@ -227,3 +227,20 @@ export function useCreateSearchProfile(contactId: number) {
     },
   })
 }
+
+export function useUpdateWebsiteConfig() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: Record<string, any>) => {
+      const res = await api.patch('/website/config', payload)
+      return res.data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['website', 'config'] })
+      toast.success('Website settings saved')
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || 'Could not save website settings.')
+    },
+  })
+}

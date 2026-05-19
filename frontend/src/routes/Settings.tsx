@@ -16,6 +16,7 @@ import {
   Tag,
   Save,
   Plus,
+  ExternalLink,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -30,7 +31,7 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/lib/auth'
 import { initials } from '@/lib/utils'
-import { useUpdateProfile, useUpdateAgency } from '@/lib/mutations'
+import { useUpdateProfile, useUpdateAgency, useUpdateWebsiteConfig } from '@/lib/mutations'
 import { useIntegrations } from '@/lib/integrations'
 import { api } from '@/lib/api'
 import type { Agency, User as UserT } from '@/lib/types'
@@ -45,6 +46,7 @@ const TABS = [
   { id: 'languages', label: 'Languages', icon: Globe },
   { id: 'integrations', label: 'Integrations', icon: Plug },
   { id: 'ai', label: 'AI', icon: Sparkles },
+  { id: 'website', label: 'Public website', icon: Globe },
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security', icon: Shield },
 ]
@@ -89,6 +91,7 @@ export function Settings() {
           {tab === 'languages' && <LanguagesTab />}
           {tab === 'integrations' && <IntegrationsTab />}
           {tab === 'ai' && <AITab />}
+          {tab === 'website' && <WebsiteTab />}
           {tab === 'billing' && <BillingTab />}
           {tab === 'security' && <SecurityTab />}
         </div>
@@ -956,6 +959,180 @@ function SecurityTab() {
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+interface WebsiteConfigData {
+  is_public: boolean
+  custom_domain: string
+  tagline: string
+  faq_json: Array<{ question: string; answer: string }>
+  agency_slug: string
+  public_url: string
+}
+
+function WebsiteTab() {
+  const qc = useQueryClient()
+  const configQ = useQuery({
+    queryKey: ['website', 'config'],
+    queryFn: async () => (await api.get<WebsiteConfigData>('/website/config')).data,
+  })
+  const update = useUpdateWebsiteConfig()
+
+  const data = configQ.data
+  const [form, setForm] = useState<Partial<WebsiteConfigData>>({})
+
+  useEffect(() => {
+    if (data) setForm(data)
+  }, [data])
+
+  function set<K extends keyof WebsiteConfigData>(k: K, v: any) {
+    setForm((s) => ({ ...s, [k]: v }))
+  }
+
+  if (configQ.isLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const publicUrl = data?.public_url || ''
+
+  return (
+    <div className="space-y-4">
+      {/* Toggle */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Globe className="h-5 w-5 text-[var(--clay)]" /> Public website
+          </CardTitle>
+          <CardDescription>
+            Enable a crawlable, LLM-friendly public site for your agency at{' '}
+            <code className="rounded bg-muted px-1 text-xs">/a/{data?.agency_slug ?? '…'}/</code>.
+            Uses server-rendered Django pages — fully indexable by Google, ChatGPT, and Perplexity.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {/* Enable toggle */}
+          <div className="flex items-center justify-between rounded-md border p-4">
+            <div>
+              <div className="font-medium">Site enabled</div>
+              <div className="text-xs text-muted-foreground">
+                When off, all /a/&lt;slug&gt;/ routes return 404.
+              </div>
+            </div>
+            <Switch
+              checked={!!form.is_public}
+              onCheckedChange={(v) => {
+                set('is_public', v)
+                update.mutate({ is_public: v })
+              }}
+            />
+          </div>
+
+          {/* Public URL + preview */}
+          {form.is_public && publicUrl && (
+            <div className="rounded-md border bg-[var(--clay-soft)] p-4">
+              <div className="text-xs font-medium text-muted-foreground">Public URL</div>
+              <div className="mt-1 flex items-center gap-2">
+                <code className="flex-1 rounded bg-muted px-2 py-1 text-sm">{publicUrl}</code>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  asChild
+                >
+                  <a href={publicUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="mr-1 h-3 w-3" /> Preview
+                  </a>
+                </Button>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Listings shown: active + published only (controlled via the{' '}
+                <a href="/properties" className="text-[var(--clay)] hover:underline">Properties</a>{' '}
+                list — toggle <strong>is_published</strong> per listing).
+              </p>
+            </div>
+          )}
+
+          <Separator />
+
+          {/* Tagline */}
+          <div className="space-y-2">
+            <Label>Tagline</Label>
+            <Input
+              placeholder="Your real estate partner in Zurich"
+              value={form.tagline ?? ''}
+              onChange={(e) => set('tagline', e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Short line shown in the hero section and in the /llms.txt index.
+            </p>
+          </div>
+
+          {/* Custom domain */}
+          <div className="space-y-2">
+            <Label>Custom domain (optional)</Label>
+            <Input
+              placeholder="www.meinbuero.ch"
+              value={form.custom_domain ?? ''}
+              onChange={(e) => set('custom_domain', e.target.value)}
+            />
+            <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground">DNS setup (TLS is out of scope — requires a reverse proxy)</p>
+              <p>1. Add a <code>CNAME</code> record: <code>www.meinbuero.ch → your-casanext-host.example.com</code></p>
+              <p>2. Configure your reverse proxy (nginx / Caddy) to forward that domain to this app.</p>
+              <p>3. Obtain a TLS certificate (Caddy does this automatically; Let's Encrypt for nginx).</p>
+              <p>Custom-domain TLS provisioning is <strong>not handled by Casanext</strong> — this field documents the intended domain for your records.</p>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <Button
+              disabled={update.isPending}
+              onClick={() =>
+                update.mutate({
+                  tagline: form.tagline ?? '',
+                  custom_domain: form.custom_domain ?? '',
+                })
+              }
+              className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+            >
+              <Save className="mr-2 h-4 w-4" />
+              {update.isPending ? 'Saving…' : 'Save settings'}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Routes info */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Generated routes</CardTitle>
+          <CardDescription>All pages produced for your agency site</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2 text-sm">
+            {[
+              { path: `/a/${data?.agency_slug ?? '<slug>'}/`, label: 'Agency landing — listings grid, FAQ, JSON-LD' },
+              { path: `/a/${data?.agency_slug ?? '<slug>'}/listing/<id>/`, label: 'Listing page — specs table, gallery, structured data' },
+              { path: `/a/${data?.agency_slug ?? '<slug>'}/sitemap.xml`, label: 'XML sitemap' },
+              { path: `/a/${data?.agency_slug ?? '<slug>'}/feed.json`, label: 'JSON Feed 1.1 for aggregators' },
+              { path: `/a/${data?.agency_slug ?? '<slug>'}/llms.txt`, label: 'Plain-text LLM index (llmstxt.org convention)' },
+              { path: `/robots.txt`, label: 'Global robots.txt (all public agencies)' },
+            ].map((r) => (
+              <div key={r.path} className="flex items-start gap-3 rounded-md border p-3">
+                <code className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{r.path}</code>
+                <span className="text-xs text-muted-foreground">{r.label}</span>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   )
 }
 

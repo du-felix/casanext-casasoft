@@ -38,6 +38,8 @@ INSTALLED_APPS = [
     "apps.ai",
     "apps.reports",
     "apps.public",
+    # D1 — GEO/LLM-friendly public agency websites
+    "apps.website",
     # Phase F — AI differentiation / moat
     "apps.intelligence",
     "apps.agent",
