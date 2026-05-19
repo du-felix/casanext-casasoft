@@ -145,6 +145,24 @@ export function UnifiedInbox() {
     },
   })
 
+  const del = useMutation({
+    mutationFn: async (id: number) => (await api.post(`/communications/inbox/${id}/delete`)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['inbox'] })
+      setActiveId(null)
+      toast.success('Moved to trash')
+    },
+  })
+
+  const replyLater = useMutation({
+    mutationFn: async (id: number) => (await api.post(`/communications/inbox/${id}/unread`)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['inbox'] })
+      setActiveId(null)
+      toast.success('Flagged for later — back at the top of your inbox')
+    },
+  })
+
   const items = listQ.data || []
   const active = detailQ.data
 
@@ -356,7 +374,13 @@ export function UnifiedInbox() {
                   >
                     <Archive className="h-4 w-4" />
                   </Button>
-                  <Button variant="ghost" size="icon" disabled title="Delete is not wired">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => del.mutate(active.id)}
+                    disabled={del.isPending}
+                    title="Move to trash"
+                  >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
@@ -440,6 +464,8 @@ export function UnifiedInbox() {
                   initialDraft={active.draft_body || ''}
                   onSend={(body) => reply.mutate({ id: active.id, body })}
                   sending={reply.isPending}
+                  onReplyLater={() => replyLater.mutate(active.id)}
+                  replyLaterPending={replyLater.isPending}
                 />
               </div>
             </>
@@ -456,12 +482,16 @@ function ReplyComposer({
   initialDraft = '',
   onSend,
   sending,
+  onReplyLater,
+  replyLaterPending,
 }: {
   threadFrom: string
   threadText: string
   initialDraft?: string
   onSend: (body: string) => void
   sending: boolean
+  onReplyLater: () => void
+  replyLaterPending: boolean
 }) {
   const [draft, setDraft] = useState(initialDraft)
   const smart = useSmartReply()
@@ -507,8 +537,19 @@ function ReplyComposer({
             </>
           )}
         </Button>
-        <Button size="sm" variant="outline" disabled title="Reply-later requires the inbox folder model">
-          <ReplyIcon className="mr-2 h-3 w-3" /> Reply later
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onReplyLater}
+          disabled={replyLaterPending}
+          title="Flag as unread and resurface at the top of the inbox"
+        >
+          {replyLaterPending ? (
+            <Loader2 className="mr-2 h-3 w-3 animate-spin" />
+          ) : (
+            <ReplyIcon className="mr-2 h-3 w-3" />
+          )}
+          Reply later
         </Button>
       </div>
       <p className="text-[10px] text-muted-foreground">

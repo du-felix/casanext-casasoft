@@ -352,6 +352,24 @@ def archive_message(request: HttpRequest, message_id: int):
     return {"folder": m.folder}
 
 
+@router.post("/inbox/{message_id}/delete")
+def trash_message(request: HttpRequest, message_id: int):
+    m = get_object_or_404(EmailMessage, id=message_id, agency_id=request.user.agency_id)
+    m.folder = "trash"
+    m.save(update_fields=["folder"])
+    return {"folder": m.folder}
+
+
+@router.post("/inbox/{message_id}/unread")
+def mark_unread(request: HttpRequest, message_id: int):
+    """Reply-later / triage: keep the message in the inbox but flip it back
+    to unread so it resurfaces at the top of the operator's queue."""
+    m = get_object_or_404(EmailMessage, id=message_id, agency_id=request.user.agency_id)
+    m.read = False
+    m.save(update_fields=["read"])
+    return {"read": False}
+
+
 @router.post("/inbox/{message_id}/reply")
 def reply_to_message(request: HttpRequest, message_id: int, payload: ReplyIn):
     """Write a Message row representing the reply. Actual SMTP sending is

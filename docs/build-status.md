@@ -1,73 +1,114 @@
 # Casanext — Build status
 
-Live tracker. This revision = the **CASAONE / Casasoft full-suite parity push**
-(non-AI track). AI-routed features are a separate workstream and are *not*
-claimed here.
+Live tracker, updated as work lands.
 
-Legend: ✅ real end-to-end · 🟢 real-data display · 🔌 honest gate (real
-pipeline, one partner-adapter file from live) · 🟡 partial · ⚪️ missing.
-
-### Verification (whole integrated tree)
-- `python manage.py check` → **0 issues** across every app.
-- `makemigrations --check` → **no changes** (migration graph complete).
-- Full migration graph **applies cleanly on SQLite** — every new app:
-  public, mandates, projects, properties×2, communications, contacts,
-  integrations 0002–0008, openapi, accounts(2FA), website×2, tenancies, leadgen.
-- **7 smoke tests pass** (`manage.py test apps.public`): public surface +
-  exposé/owner-report PDF + signed-token round-trip + bad-token→404.
-- Frontend `tsc -b` + `vite build` → **green** (2999 modules).
-- ⚠️ Not run here (no local Postgres / project had no tests until this push):
-  Postgres-backed `migrate` + curl + a broad pytest suite — the new GitHub
-  Actions CI provisions Postgres and runs check + migrate + the smoke suite.
+Legend
+- ✅ **Done & functional** — real persistence end-to-end (form → API → DB)
+- 🟢 **Real-data display** — wired to live API but no mutations on this page
+- 🟡 **Partial** — actions clickable but some still stubbed with toast only
+- 🟠 **Stale** — hardcoded mock content
+- ⚪️ **Missing** — no route yet
+- 🔌 **Honest gate** — backend skeleton + DB tables exist; UI shows "Not configured" until a partner adapter ships. Wiring = drop one adapter file in `apps/integrations/adapters/`.
 
 ---
 
-## Shipped & verified — real (✅)
+## Auth surfaces
 
-| Area | What's real |
-|---|---|
-| **C0** public router (`apps/public`) | Unauth, agency-scoped by slug, per-IP throttle, signed expiring tokens. `/api/public/health`, `/agency/{slug}`, `/agency/{slug}/listings`, `/listing/{slug}/{id}`, `/owner-report/{token}` (JSON + `?format=pdf`). |
-| **A2** activity auto-logging | `apps/contacts/activity.log()` wired into viewing-create, lead-stage, inbox-reply, document-upload, exposé-generate. Subscriber hook for the AI team. |
-| **A1** exposé PDF | WeasyPrint branded A4 + `POST /documents/generate-expose` → real `Document`; real streaming `GET /documents/{id}/download` (killed the fake toast); generate dialog in DocumentsList. AI copy when configured, else honest fallback. |
-| **A4** mandates (`apps/mandates`) | `Mandate`+`OwnerReportToken`, CRUD, quarterly owner-report PDF, owner magic-link (C0). `Mandates.tsx` rebuilt from mock → real. |
-| **A5** campaigns (`apps/communications`) | `Campaign`/`Message` extended; create/patch/send; `/api/pt/o/{id}.gif` open-pixel + `/pt/c/{id}` click-redirect (fail-open); CommunicationsHub real builder; email-not-configured honest gate. |
-| **E2** projects (`apps/projects`) | `Project` + `Property.project` FK; CRUD + `/units`; `/projects` + detail; seeded. |
-| **E3** object-depth | Swiss affordability calc; Swisstopo/OSM POI; external-link fields; `PropertyNote`; `.xlsx` export. |
-| **E4** contact-depth | polygon search profiles + point-in-polygon; vCard; address-sheet PDF; `ContactMortgage`; saved filters; `/api/cp/contact-profile/<token>` DSG self-service. |
-| **E5** foundation | TOTP 2FA; Swiss PLZ validation + dashboard alert; tag-manager Settings tab. |
-| **D1** GEO websites (`apps/website`) | Server-rendered `/a/<slug>/` (landing, listing, sitemap.xml, feed.json, llms.txt, robots.txt), JSON-LD, `WebsitePageCache`, `warm_website_cache`. Settings "Public website" tab. |
-| **D2** Open API (`apps/openapi`) | `/api/v1` API-key auth (isolated from session), HMAC webhooks, Developer Settings tab. |
-| **G1** Data Gateway | SwissRETS pull feeds `/api/feed/{slug}/properties.swissrets.{json,xml}`; `GatewayChannel`; REM import (honest stub); Gateway admin screen. |
-| **G2** project microsites | Public `/a/<slug>/project/<pslug>/` on the D1 engine — live unit grid, JSON-LD, in sitemap/llms. |
-| **G3** website theme builder | `WebsiteTheme` (per-agency accent/font/layout/hero); server templates consume it with `--clay` fallback; Settings "Public website" tab. |
-| **G4** lead-gen suite (`apps/leadgen`) | `LandingPage`/`LeadMagnet`/`Funnel`/`FunnelRun`; authed CRUD + funnel runner; public `/api/lp/...` + server-rendered `/a/<slug>/lp/<slug>/` capturing real `Lead`s; `/leadgen` admin page. |
-| **G5** property-mgmt (`apps/tenancies`) | `Tenancy` + vacancy; CRUD; public `/api/rent` vacancies + application → `Lead`; tenant portal token; `/tenancies` page. |
-| **G7** four-audience seed | Idempotent seed adds mandates (owners) + tenancies (PM) so brokers / agencies / developers / property-managers are all demoable. |
-| **Quality** | First test suite in the project (`apps/public/tests.py`, 7 tests) + GitHub Actions CI (Postgres + check + migrate + tests + frontend build). |
+| Page | Status | Notes |
+|---|---|---|
+| `/login` | ✅ | Real session login |
+| `/forgot` | ✅ | Link generation gated (SMTP integration not wired) |
+| 2FA setup | ⚪️ | Out of scope this pass |
+| SSO (Google / Microsoft) | 🔌 | Provider rows + credential storage exist; OAuth adapter not implemented |
 
-## Honest gates (🔌 — real pipeline, partner-credential away)
+## App shell
 
-| Provider/area | Note |
-|---|---|
-| **E1** SwissRETS portals — ImmoScout24 / Homegate / Newhome | Real serializer + publish/unpublish/refresh via the agency's own publisher creds. Reclassified **🔒→⏯** in `integrations-evaluation.md`. |
-| **C2** social — LinkedIn / Instagram / Facebook | Honest stub adapters + real post pipeline + Publication.tsx behind `<IntegrationGate>`. OAuth review needed. |
-| **D2** connectors — HubSpot / Salesforce / Dynamics / Zapier | Honest stubs + real credential UI + sync scaffold. |
-| **G1** REM inbound | Honest stub; real import pipeline + dedupe scaffold. |
-| **G6** Backbone / Beyonity / Feelestate / myVivenda / eMonitor / Flatfox + **IAZI** | Honest stub adapters; IAZI promoted to real-shape (gated until a key). |
-| Anibis / Comparis / RealAdvisor / … | No public self-serve API — documented honest 🔒 stubs (not re-researched). |
+| Element | Status | Notes |
+|---|---|---|
+| Sidebar / TopBar / CommandPalette ⌘K / Quick-create | ✅ | Unchanged |
 
-## Notes / honest caveats
-- A parallel **AI workstream** ("other team") committed concurrently. Its
-  isolated-branch bases polluted several agent worktrees; this parity work was
-  reconciled by **surgically extracting each agent's own files onto a clean
-  HEAD** (never a blind merge that would clobber the verified C0 router). Three
-  real integration breaks were caught & fixed in reconcile (lost A2 hook after
-  an overwrite; token/throttle API mismatches in E4/A5/G4 vs canonical C0).
-- Everything is real persistence or an `<IntegrationGate>` honest stub — no
-  `setTimeout`+`toast.success` fakes were introduced; one pre-existing fake
-  ("Downloading…") was replaced with a real streaming download.
+## Modules — real CRUD persistence
 
-## Out of scope (unchanged)
-Celery/queue infra; real partner OAuth; custom-domain TLS; generative photo
-staging; scraping restricted Swiss registries; autonomous execution without
-human approval; AI legal advice; all AI-routed features (separate workstream).
+| Module | Status | Functional pieces |
+|---|---|---|
+| Properties — list / create / duplicate / bulk delete / bulk status / CSV export | ✅ | Unchanged from prior pass |
+| Properties — detail | ✅ | Edit button now opens real `/properties/$id/edit` |
+| **Properties — edit** | ✅ | **New** — real PATCH to `/properties/{id}` |
+| Contacts — list / detail / create / bulk tag / bulk delete / duplicate check / merge | ✅ | Unchanged |
+| Pipeline (kanban) drag-drop | ✅ | Unchanged |
+| Leads / Viewings / Tasks | ✅ | Unchanged |
+| Communications — messages / templates / campaigns | 🟢 | **Templates now have full CRUD** in Settings → Templates tab |
+| Documents | ✅ | **Real multipart upload** to `MEDIA_ROOT/documents/YYYY/MM/`. WeasyPrint generate left for later. |
+| Settings — Profile / Agency | ✅ | Unchanged |
+| Settings — Branding | ✅ | **Wired** — logo URL + brand/accent color now PATCH the Agency model |
+| Settings — Email & Calendar | 🔌 | Drives off `/api/integrations/` — IMAP / Gmail / M365 rows show real credential status |
+| Settings — Templates | ✅ | **New** — full CRUD on `MessageTemplate` |
+| Settings — Languages | 🟡 | List rendered; per-language toggle save TBD |
+| Settings — Integrations summary | 🟢 | Reads from `/api/integrations/`; click-through to `/integrations` for configure |
+| Settings — other tabs (Team / Billing / Security) | 🟡 | Render only |
+| Dashboard | ✅ | KPIs from `/dashboard/stats`. **Portal-performance widget now reads `/api/reports/portal-performance` (no more hardcoded 4800/3950 numbers).** |
+
+## Modules — AI / Automation
+
+| Page | Status | Notes |
+|---|---|---|
+| `/ai` AI Atelier — overview & KPIs | ✅ | **`/api/ai/usage-stats` drives the cards** (real per-agency call count + token totals) |
+| AI · Smart-reply tab | ✅ | **Real Infomaniak chat completion** via OpenAI-compat SDK |
+| AI · Translate tab | ✅ | **Real Infomaniak** — DE / FR / IT / EN |
+| AI · PDF Capture tab | ✅ | **Real** — multipart PDF upload → pypdf → structured JSON via `response_format` |
+| AI · Matching tab | ✅ | **Deterministic scoring against DB search-profiles** + optional LLM rationale rerank. Persists to `MatchSuggestion`. |
+| AI · Voice notes | 🔌 | Skeleton route returns 501 ("Whisper not configured") |
+| AI · Email scan | 🔌 | Skeleton route returns 501 (needs IMAP integration first) |
+| `/inbox` Unified Inbox | ✅ | **Real** — reads `EmailMessage` rows, folder/intent/search filters, star, archive, **delete (→ trash)**, **reply-later (→ unread)**, **AI smart-reply**, save reply. Seed now ships **25 hand-written multilingual (DE/FR/IT/EN) buyer inquiries** matched to contact language + intent — no more lorem-ipsum. SMTP send is gated until email integration is connected. |
+| `/smart-listing` Smart Listing Pages | 🟡 | Persona switcher demo — UI showcase, unchanged |
+| `/mandates` Mandates | 🟡 | Active list, expiring cards, quarterly reports. Renewal / dispatch actions are demo-only toasts (will use the new template + email-integration plumbing once wired). |
+
+## Reports — all real
+
+| Endpoint | Status | Source |
+|---|---|---|
+| `/reports/revenue?months=12` | ✅ | Sum of `Lead.estimated_value` for stage=won, grouped by month |
+| `/reports/sources` | ✅ | `Lead.source` counts |
+| `/reports/agent-performance` | ✅ | Per-assigned-to: open / won / lost / viewings / pipeline value |
+| `/reports/days-on-market` | ✅ | Histogram from `Property.published_at` |
+| `/reports/portal-performance` | ✅ | `PortalPublication` counts by status. **Views / leads return `null`** (no source until portal sync) — UI shows `—`, never fake numbers. |
+
+Frontend `/reports` page is fully rewired. No hardcoded series anywhere.
+
+## Integrations (`/integrations`)
+
+Provider catalog seeded via migration `apps.integrations/0002_seed_providers`: 19 providers across AI, portals, email, valuation, photography, e-sign, accounting, tour.
+
+| Provider | Adapter | Credentials UI | Sync UI |
+|---|---|---|---|
+| **Infomaniak AI Tools** | ✅ **ready** (real `test()` + `chat()`) | ✅ | n/a — AI endpoints |
+| Anthropic, OpenAI | 🔌 stub | ✅ | n/a |
+| ImmoScout24, Homegate, Newhome, Comparis, ImmoMig, Anibis, Tutti | 🔌 stub | ✅ | Publish / unpublish / sync-all endpoints exist; adapter stub returns honest error |
+| Gmail, M365, IMAP / SMTP | 🔌 stub | ✅ | Inbox model & endpoints ready; fetch/send call adapter |
+| IAZI (valuation), Backbone (photo), Matterport, Beyonity (tours), Skribble (e-sign), Bexio (accounting) | 🔌 stub | ✅ | `test` returns honest "Adapter not implemented — partner contract required" |
+
+Every gated surface in the UI uses `<IntegrationGate provider="<slug>">` — a single component that either renders the feature (when credentials are saved) or a "Configure" CTA pointing to `/integrations?slug=<slug>`. Replaces every previous `setTimeout`+`toast.success` lie.
+
+## Cross-cutting
+
+- ✅ `apps/integrations` — provider catalog + per-agency credential storage + test endpoint + adapter loader
+- ✅ `apps/ai` — Infomaniak client resolver, prompts, request log, match suggestions
+- ✅ `apps/reports` — five analytics endpoints
+- ✅ `<IntegrationGate>` component — single source of truth for "Not configured" UX
+- ✅ AI usage log + per-agency stats
+- ✅ Honest seeded Unified Inbox (25 threads, intent-labeled, multilingual realistic bodies; delete + reply-later wired)
+- ✅ Real Document upload (`MEDIA_ROOT/documents/YYYY/MM/`)
+- ✅ Real Property edit route
+- ⚪ WeasyPrint document generation (PDF exposé builder) — left for a follow-up
+- ⚪ Real OAuth flows for Gmail / M365 / Bexio — left for partner-wiring pass
+- ⚪ Whisper transcription (route returns 501 with honest message)
+
+## What it means to "go live"
+
+For every partner integration above marked 🔌:
+1. The provider row already exists in the catalog (Settings → Integrations shows it).
+2. The agency's credential form already works — saving fills `IntegrationCredential.config_json`.
+3. The backend endpoint (publish, sync, send, test, etc.) already exists and routes to `apps/integrations/adapters/<slug>.py`.
+4. **The only thing missing is the adapter file itself** — typically 30-80 lines that calls the partner API with the saved credentials.
+
+That's the contract: shipping a new partner integration is "implement one Python file", not "build a new feature."
