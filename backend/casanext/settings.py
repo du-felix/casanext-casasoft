@@ -123,3 +123,9 @@ LOGIN_URL = "/api/auth/login"
 INFOMANIAK_API_KEY = env("INFOMANIAK_API_KEY", default="")
 INFOMANIAK_PRODUCT_ID = env("INFOMANIAK_PRODUCT_ID", default="")
 INFOMANIAK_MODEL = env("INFOMANIAK_MODEL", default="mixtral")
+
+# Evolving AI buyer profiles (B1). A profile is re-derived from the contact's
+# behaviour at most once per this many hours — the auto-logging helper calls
+# refresh() on every new activity but it no-ops if a fresh-enough profile
+# exists. Set to 0 to refresh on every activity (useful in demos).
+BUYER_PROFILE_REFRESH_HOURS = env.int("BUYER_PROFILE_REFRESH_HOURS", default=12)

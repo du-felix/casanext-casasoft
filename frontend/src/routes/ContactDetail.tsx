@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -13,6 +13,9 @@ import {
   FileText,
   Sparkles,
   Plus,
+  RefreshCw,
+  Building2,
+  Wallet,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/PageHeader'
@@ -29,9 +32,59 @@ import { formatCurrency, formatDate, formatDateTime, initials } from '@/lib/util
 import { CONTACT_KIND_LABEL, CONTACT_KIND_TONE } from '@/lib/labels'
 import { useQuickCreate } from '@/components/QuickCreate'
 
+interface BuyerProfile {
+  contact_id: number
+  summary: string
+  signals_json: {
+    needs?: string[]
+    concerns?: string[]
+    budget_flex?: string
+    intent?: string
+    cross_listing_interest?: string[]
+    snapshot?: Record<string, unknown>
+    model?: string
+  }
+  budget_estimate: string | null
+  confidence: number
+  refreshed_at: string | null
+  updated_at: string
+  configured: boolean
+}
+
+interface ConversationMessage {
+  id: number
+  folder: string
+  direction: 'inbound' | 'outbound'
+  subject: string
+  preview: string
+  from_name: string
+  from_address: string
+  intent: string
+  thread_id: string
+  received_at: string
+  read: boolean
+}
+
+interface ConversationGroup {
+  property_id: number | null
+  property_title: string
+  property_reference: string
+  message_count: number
+  last_received_at: string
+  messages: ConversationMessage[]
+}
+
+const INTENT_TONE: Record<string, string> = {
+  hot: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400',
+  warm: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400',
+  cold: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+  unknown: 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800',
+}
+
 export function ContactDetail() {
   const { id } = useParams({ from: '/app/contacts/$id' })
   const openQuickCreate = useQuickCreate((s) => s.open)
+  const qc = useQueryClient()
 
   const query = useQuery({
     queryKey: ['contact', id],
@@ -39,6 +92,36 @@ export function ContactDetail() {
       const res = await api.get<C>(`/contacts/${id}`)
       return res.data
     },
+  })
+
+  const profileQ = useQuery({
+    queryKey: ['buyer-profile', id],
+    queryFn: async () => {
+      const res = await api.get<BuyerProfile>(`/contacts/${id}/buyer-profile`)
+      return res.data
+    },
+  })
+
+  const conversationsQ = useQuery({
+    queryKey: ['conversations', id],
+    queryFn: async () => {
+      const res = await api.get<ConversationGroup[]>(`/contacts/${id}/conversations`)
+      return res.data
+    },
+  })
+
+  const refreshProfile = useMutation({
+    mutationFn: async () => {
+      const res = await api.get<BuyerProfile>(`/contacts/${id}/buyer-profile`, {
+        params: { refresh: true },
+      })
+      return res.data
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(['buyer-profile', id], data)
+      toast.success('Buyer profile refreshed')
+    },
+    onError: () => toast.error('Could not refresh profile'),
   })
 
   if (query.isLoading) {
@@ -128,7 +211,7 @@ export function ContactDetail() {
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="searches">Search profiles ({c.search_profiles.length})</TabsTrigger>
               <TabsTrigger value="activity">Activity</TabsTrigger>
-              <TabsTrigger value="properties">Properties</TabsTrigger>
+              <TabsTrigger value="properties">Listings &amp; threads</TabsTrigger>
               <TabsTrigger value="documents">Documents</TabsTrigger>
             </TabsList>
 
@@ -296,8 +379,90 @@ export function ContactDetail() {
               )}
             </TabsContent>
 
-            <TabsContent value="properties">
-              <Card><CardContent className="py-12 text-center text-muted-foreground">Linked properties will appear here.</CardContent></Card>
+            <TabsContent value="properties" className="space-y-4">
+              {conversationsQ.isLoading ? (
+                <Skeleton className="h-40" />
+              ) : (conversationsQ.data?.length ?? 0) === 0 ? (
+                <Card>
+                  <CardContent className="py-12 text-center text-muted-foreground">
+                    No listing inquiries linked to this contact yet.
+                  </CardContent>
+                </Card>
+              ) : (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    This buyer asked about{' '}
+                    <span className="font-medium text-foreground">
+                      {
+                        conversationsQ.data!.filter((g) => g.property_id !== null)
+                          .length
+                      }
+                    </span>{' '}
+                    listing(s) — auto-threaded across inquiries.
+                  </p>
+                  {conversationsQ.data!.map((g) => (
+                    <Card key={g.property_id ?? 'unassigned'}>
+                      <CardHeader className="pb-3">
+                        <div className="flex items-center justify-between">
+                          <CardTitle className="flex items-center gap-2 text-base">
+                            <Building2 className="h-4 w-4 text-muted-foreground" />
+                            {g.property_id ? (
+                              <Link
+                                to="/properties/$id"
+                                params={{ id: String(g.property_id) }}
+                                className="hover:underline"
+                              >
+                                {g.property_title}
+                              </Link>
+                            ) : (
+                              g.property_title
+                            )}
+                          </CardTitle>
+                          <Badge variant="outline" className="text-[10px]">
+                            {g.message_count} message{g.message_count === 1 ? '' : 's'}
+                          </Badge>
+                        </div>
+                        {g.property_reference && (
+                          <CardDescription className="font-mono text-[11px]">
+                            {g.property_reference}
+                          </CardDescription>
+                        )}
+                      </CardHeader>
+                      <CardContent className="space-y-1 p-2">
+                        {g.messages.map((m) => (
+                          <div
+                            key={m.id}
+                            className="flex gap-3 rounded-md p-3 hover:bg-accent/50"
+                          >
+                            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-muted">
+                              <Mail className="h-4 w-4" />
+                            </div>
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2 text-sm">
+                                <span className="font-medium">
+                                  {m.subject || '(no subject)'}
+                                </span>
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] capitalize"
+                                >
+                                  {m.direction}
+                                </Badge>
+                              </div>
+                              <p className="mt-1 text-sm text-muted-foreground">
+                                {m.preview}
+                              </p>
+                              <div className="mt-1 text-xs text-muted-foreground">
+                                {formatDateTime(m.received_at)}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  ))}
+                </>
+              )}
             </TabsContent>
 
             <TabsContent value="documents">
@@ -343,6 +508,106 @@ export function ContactDetail() {
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Calendar className="h-3 w-3" /> Last updated {formatDate(c.updated_at)}
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Sparkles className="h-4 w-4 text-[var(--clay)]" /> AI buyer profile
+                </CardTitle>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={() => refreshProfile.mutate()}
+                  disabled={refreshProfile.isPending}
+                  title="Re-derive from latest activity"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${refreshProfile.isPending ? 'animate-spin' : ''}`}
+                  />
+                </Button>
+              </div>
+              <CardDescription>
+                Evolves from activity, emails &amp; viewings — not a typed wish-list.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {profileQ.isLoading ? (
+                <Skeleton className="h-20" />
+              ) : !profileQ.data?.configured ? (
+                <p className="text-xs text-muted-foreground">
+                  Connect an AI provider in Settings → Integrations to generate
+                  evolving buyer profiles.
+                </p>
+              ) : !profileQ.data?.summary ? (
+                <p className="text-xs text-muted-foreground">
+                  Not enough signal yet. Log activity, viewings or emails and the
+                  profile will build itself.
+                </p>
+              ) : (
+                <>
+                  <p className="rounded-md bg-[var(--clay-soft)] p-3 text-xs leading-relaxed text-foreground/90">
+                    {profileQ.data.summary}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {profileQ.data.signals_json.intent && (
+                      <Badge
+                        className={`${
+                          INTENT_TONE[profileQ.data.signals_json.intent] ??
+                          INTENT_TONE.unknown
+                        } border-0 capitalize`}
+                      >
+                        {profileQ.data.signals_json.intent}
+                      </Badge>
+                    )}
+                    {profileQ.data.signals_json.budget_flex && (
+                      <Badge variant="outline" className="text-[10px] capitalize">
+                        budget: {profileQ.data.signals_json.budget_flex}
+                      </Badge>
+                    )}
+                    <Badge variant="outline" className="text-[10px]">
+                      {Math.round((profileQ.data.confidence || 0) * 100)}% confidence
+                    </Badge>
+                  </div>
+                  {profileQ.data.budget_estimate && (
+                    <div className="flex items-center gap-2 text-xs">
+                      <Wallet className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span className="text-muted-foreground">Inferred budget</span>
+                      <span className="font-medium tabular-nums">
+                        {formatCurrency(Number(profileQ.data.budget_estimate))}
+                      </span>
+                    </div>
+                  )}
+                  {(profileQ.data.signals_json.needs?.length ?? 0) > 0 && (
+                    <div>
+                      <div className="text-xs text-muted-foreground">Inferred needs</div>
+                      <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs">
+                        {profileQ.data.signals_json.needs!.slice(0, 5).map((n) => (
+                          <li key={n}>{n}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {(profileQ.data.signals_json.concerns?.length ?? 0) > 0 && (
+                    <div>
+                      <div className="text-xs text-muted-foreground">Concerns</div>
+                      <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs text-muted-foreground">
+                        {profileQ.data.signals_json.concerns!.slice(0, 5).map((n) => (
+                          <li key={n}>{n}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {profileQ.data.refreshed_at && (
+                    <div className="text-[10px] text-muted-foreground">
+                      Updated {formatDateTime(profileQ.data.refreshed_at)}
+                    </div>
+                  )}
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
