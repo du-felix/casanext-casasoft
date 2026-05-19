@@ -1,113 +1,171 @@
-import { useState } from 'react'
+/**
+ * Smart Listing Pages — in-app MANAGEMENT view.
+ *
+ * The persona mock is gone. This view lets a broker:
+ *  - pick one of their active properties,
+ *  - preview the persona-tailored AI narrative (live from the same PUBLIC
+ *    endpoint the visitor page uses),
+ *  - copy the public share link (/l/<agency-slug>/<id>?persona=…),
+ *  - see the real per-persona view count the public endpoint records.
+ *
+ * The visitor-facing page lives in `PublicListing.tsx` at /l/$slug/$id.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   Sparkles,
   Users,
   TrendingUp,
   Heart,
-  GraduationCap,
   Train,
-  Trees,
-  ExternalLink,
   Copy,
+  ExternalLink,
   Eye,
-  ArrowRight,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api } from '@/lib/api'
+import { useSmartListingPreview } from '@/lib/mutations'
+import { formatCurrency, formatDateTime } from '@/lib/utils'
+import type { Agency, PropertyListItem, SmartListingPersona } from '@/lib/types'
 
-type Persona = 'family' | 'investor' | 'couple' | 'professional'
-
-const PERSONAS: { id: Persona; label: string; icon: typeof Users; tagline: string }[] = [
+const PERSONAS: {
+  id: SmartListingPersona
+  label: string
+  icon: typeof Users
+  tagline: string
+}[] = [
   { id: 'family', label: 'Family', icon: Users, tagline: 'Schools, parks, safety' },
   { id: 'investor', label: 'Investor', icon: TrendingUp, tagline: 'Yield, vacancy, ROI' },
   { id: 'couple', label: 'Couple', icon: Heart, tagline: 'Lifestyle, dining, weekends' },
-  { id: 'professional', label: 'Professional', icon: Train, tagline: 'Commute, coworking, transit' },
+  { id: 'pro', label: 'Professional', icon: Train, tagline: 'Commute, transit, home-office' },
 ]
 
-const CONTENT: Record<Persona, { hero: string; sections: { icon: typeof GraduationCap; title: string; body: string }[]; cta: string }> = {
-  family: {
-    hero: 'A home where children grow.',
-    sections: [
-      { icon: GraduationCap, title: 'Schools nearby', body: 'Kindergarten Wollishofen 4 min walk · Primary School Manegg 9 min · Kantonsschule Enge 12 min by tram.' },
-      { icon: Trees, title: 'Green spaces', body: 'Belvoirpark 6 min · Zürichhorn 11 min · A protected nature reserve borders the southern lot.' },
-      { icon: Heart, title: 'Family-ready', body: 'Two bathrooms · second bedroom with bunk-bed fit · pet-friendly building · stroller storage in basement.' },
-    ],
-    cta: 'Book a Saturday family viewing',
-  },
-  investor: {
-    hero: 'Income-grade, premium location.',
-    sections: [
-      { icon: TrendingUp, title: 'Yield profile', body: 'Gross yield 3.4 % · Net yield 2.6 % · Vacancy 0 % over trailing 5 years · Rent index +6 % CHF / m² since 2022.' },
-      { icon: Train, title: 'Macro location', body: 'Zone 110 · 14 min to HB Zürich · IAZI score 8.7 / 10 · IAZI Digital Twin available on request.' },
-      { icon: Heart, title: 'Hold or flip', body: 'Recently renovated (2022). 30-yr CapEx forecast: roof 2034, façade 2040. No deferred maintenance.' },
-    ],
-    cta: 'Request the financial dossier',
-  },
-  couple: {
-    hero: 'Long weekends, lake views, late dinners.',
-    sections: [
-      { icon: Heart, title: 'A lifestyle, not just a flat', body: 'Two minutes to Seefeld restaurants · weekly Saturday farmers market · the apartment is built for hosting.' },
-      { icon: Train, title: 'City + escape', body: 'HB Zürich 11 min · ski lift at Flumserberg 47 min by car · weekly Friday vinyl night around the corner.' },
-      { icon: Trees, title: 'The terrace', body: 'A 28 m² south-east-facing terrace — espresso in the morning, aperitivo at sundown.' },
-    ],
-    cta: 'Book a sunset viewing',
-  },
-  professional: {
-    hero: 'Built around your calendar.',
-    sections: [
-      { icon: Train, title: 'Commute', body: 'Tram 7 outside the door · HB Zürich 11 min · ZRH airport 22 min · S-Bahn every 7 min.' },
-      { icon: GraduationCap, title: 'Workspace nearby', body: 'Impact Hub Sihlquai 8 min · Spaces Bahnhofstrasse 14 min · 200/200 Mbit fibre included.' },
-      { icon: Heart, title: 'Quiet rooms', body: 'Triple-glazed windows · acoustically separated home-office room with NW window light.' },
-    ],
-    cta: 'Schedule a 30-min weekday viewing',
-  },
-}
-
 export function SmartListing() {
-  const [persona, setPersona] = useState<Persona>('family')
-  const content = CONTENT[persona]
+  const [propertyId, setPropertyId] = useState<number | null>(null)
+  const [persona, setPersona] = useState<SmartListingPersona>('family')
+
+  const agencyQuery = useQuery<Agency | null>({
+    queryKey: ['agency', 'me'],
+    queryFn: async () => (await api.get<Agency | null>('/agencies/me')).data,
+  })
+  const agencySlug = agencyQuery.data?.slug
+
+  const propsQuery = useQuery<PropertyListItem[]>({
+    queryKey: ['properties', 'smart-listing-picker'],
+    queryFn: async () => {
+      const res = await api.get('/properties/', {
+        params: { status: 'active', limit: 100 },
+      })
+      const items = Array.isArray(res.data) ? res.data : res.data.items || []
+      return items as PropertyListItem[]
+    },
+  })
+
+  // Default to the first active property once loaded.
+  useEffect(() => {
+    if (propertyId == null && propsQuery.data && propsQuery.data.length > 0) {
+      setPropertyId(propsQuery.data[0].id)
+    }
+  }, [propsQuery.data, propertyId])
+
+  const preview = useSmartListingPreview(agencySlug, propertyId, persona)
+
+  const selected = useMemo(
+    () => propsQuery.data?.find((p) => p.id === propertyId) || null,
+    [propsQuery.data, propertyId],
+  )
+
+  const publicUrl =
+    agencySlug && propertyId
+      ? `${window.location.origin}/l/${agencySlug}/${propertyId}?persona=${persona}`
+      : ''
+
+  function copyLink() {
+    if (!publicUrl) return
+    navigator.clipboard?.writeText(publicUrl)
+    toast.success('Public link copied')
+  }
+
+  const n = preview.data?.narrative
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Smart Listing Pages"
-        description="One listing — every visitor sees the version that matches them. Preview the personas below."
+        description="One listing — every visitor sees the version that matches them. Pick a property, preview each persona, and share the public link."
         actions={
           <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                navigator.clipboard?.writeText('https://alpine-immo.ch/p/AI-2026014')
-                toast.success('URL copied')
-              }}
-            >
-              <Copy className="mr-2 h-4 w-4" /> Copy URL
+            <Button variant="outline" onClick={copyLink} disabled={!publicUrl}>
+              <Copy className="mr-2 h-4 w-4" /> Copy public link
             </Button>
-            <Button onClick={() => toast.success('Opening in new tab')}>
-              <ExternalLink className="mr-2 h-4 w-4" /> View live
+            <Button
+              onClick={() => publicUrl && window.open(publicUrl, '_blank')}
+              disabled={!publicUrl}
+              className="bg-[var(--clay)] text-white hover:bg-[var(--clay-hover)]"
+            >
+              <ExternalLink className="mr-2 h-4 w-4" /> Open public page
             </Button>
           </div>
         }
       />
 
+      {/* Property picker + persona tabs */}
       <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-medium text-muted-foreground">
-                Previewing as
-              </div>
-              <div className="mt-1 flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[var(--clay)]" />
-                <span className="text-sm font-medium">{PERSONAS.find(p => p.id === persona)?.label}</span>
-                <span className="text-xs text-muted-foreground">— {PERSONAS.find(p => p.id === persona)?.tagline}</span>
-              </div>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+          <div className="min-w-[260px]">
+            <div className="mb-1 text-xs font-medium text-muted-foreground">
+              Property
             </div>
-            <Tabs value={persona} onValueChange={(v) => setPersona(v as Persona)}>
+            <Select
+              value={propertyId != null ? String(propertyId) : undefined}
+              onValueChange={(v) => setPropertyId(Number(v))}
+            >
+              <SelectTrigger className="w-[320px]">
+                <SelectValue
+                  placeholder={
+                    propsQuery.isLoading
+                      ? 'Loading…'
+                      : 'Select an active property'
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {(propsQuery.data || []).map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.reference} — {p.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {propsQuery.data && propsQuery.data.length === 0 && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                No active properties. Set a property to “active” to publish a
+                smart page.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-1 text-right text-xs font-medium text-muted-foreground">
+              Previewing as
+            </div>
+            <Tabs
+              value={persona}
+              onValueChange={(v) => setPersona(v as SmartListingPersona)}
+            >
               <TabsList>
                 {PERSONAS.map((p) => {
                   const Icon = p.icon
@@ -124,7 +182,7 @@ export function SmartListing() {
         </CardContent>
       </Card>
 
-      {/* Browser chrome mockup */}
+      {/* Live preview of the public page narrative */}
       <Card className="overflow-hidden p-0 shadow-lg">
         <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2">
           <div className="flex gap-1.5">
@@ -134,86 +192,140 @@ export function SmartListing() {
           </div>
           <div className="ml-3 flex flex-1 items-center gap-2 rounded-md border bg-background px-3 py-1 text-xs">
             <Eye className="h-3 w-3 text-muted-foreground" />
-            <span className="font-mono text-[11px] text-muted-foreground">alpine-immo.ch/p/AI-2026014</span>
+            <span className="truncate font-mono text-[11px] text-muted-foreground">
+              {publicUrl || 'select a property'}
+            </span>
             <Badge variant="outline" className="ml-auto gap-1 text-[10px]">
-              <Sparkles className="h-2.5 w-2.5" /> Personalized for {PERSONAS.find(p => p.id === persona)?.label}
+              <Sparkles className="h-2.5 w-2.5" />
+              {PERSONAS.find((p) => p.id === persona)?.label}
             </Badge>
           </div>
         </div>
 
-        <div className="relative bg-[var(--paper)]" style={{ minHeight: 500 }}>
-          {/* Hero */}
-          <div className="relative h-64 w-full overflow-hidden">
-            <img
-              src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1600"
-              alt=""
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-            <div className="absolute bottom-6 left-8 right-8 text-white">
-              <div className="font-mono text-[11px] opacity-80">AI-2026014 · Zürich</div>
-              <h1 className="mt-2 max-w-3xl text-balance text-4xl font-semibold tracking-tight">
-                {content.hero}
-              </h1>
-            </div>
-          </div>
-
-          {/* Persona-tuned sections */}
-          <div className="grid gap-6 px-8 py-10 lg:grid-cols-3">
-            {content.sections.map((s) => {
-              const Icon = s.icon
-              return (
-                <div key={s.title} className="space-y-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--clay-soft-strong)] text-[var(--clay)]">
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <h3 className="text-lg font-semibold tracking-tight">{s.title}</h3>
-                  <p className="text-sm leading-relaxed text-[var(--ink)]/75">{s.body}</p>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* CTA */}
-          <div className="border-t bg-[var(--clay-soft)] px-8 py-8">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="text-xs font-medium text-[var(--clay)]">Next step</div>
-                <div className="mt-1 text-xl font-semibold tracking-tight">{content.cta}</div>
+        <div className="bg-[var(--paper)] p-8" style={{ minHeight: 420 }}>
+          {preview.isLoading && (
+            <div className="space-y-4">
+              <Skeleton className="h-9 w-2/3" />
+              <Skeleton className="h-4 w-full" />
+              <div className="grid gap-6 pt-6 lg:grid-cols-3">
+                <Skeleton className="h-28" />
+                <Skeleton className="h-28" />
+                <Skeleton className="h-28" />
               </div>
-              <Button
-                onClick={() => toast.success('Mock CTA — would open the booking page')}
-                className="h-11 bg-[var(--clay)] px-6 text-white hover:bg-[var(--clay-hover)]"
-              >
-                Book viewing
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
             </div>
-          </div>
+          )}
+
+          {preview.isError && (
+            <div className="text-sm text-muted-foreground">
+              Could not load the preview. The property may be inactive or the
+              public endpoint is unavailable.
+            </div>
+          )}
+
+          {n && preview.data && (
+            <div className="space-y-8">
+              <div>
+                <div className="font-mono text-[11px] text-muted-foreground">
+                  {preview.data.reference} · {preview.data.city}
+                </div>
+                <h1 className="mt-2 max-w-3xl text-balance text-3xl font-semibold tracking-tight">
+                  {n.hero || preview.data.title}
+                </h1>
+                {n.summary && (
+                  <p className="mt-3 max-w-3xl text-sm leading-relaxed text-[var(--ink)]/75">
+                    {n.summary}
+                  </p>
+                )}
+              </div>
+
+              {n.sections.length > 0 && (
+                <div className="grid gap-6 lg:grid-cols-3">
+                  {n.sections.map((s, i) => (
+                    <div key={i} className="space-y-2">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--clay-soft-strong)] text-[var(--clay)]">
+                        <Sparkles className="h-4 w-4" />
+                      </div>
+                      <h3 className="text-base font-semibold tracking-tight">
+                        {s.title}
+                      </h3>
+                      <p className="text-sm leading-relaxed text-[var(--ink)]/75">
+                        {s.body}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="rounded-lg bg-[var(--clay-soft)] px-6 py-5">
+                <div className="text-xs font-medium text-[var(--clay)]">
+                  Next step
+                </div>
+                <div className="mt-1 text-lg font-semibold tracking-tight">
+                  {n.cta}
+                </div>
+              </div>
+
+              {!preview.data.ai_configured && (
+                <p className="text-xs text-muted-foreground">
+                  No AI provider configured for this agency — the public page
+                  falls back to the listing facts without a personalised
+                  narrative. Configure one in Settings → AI.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </Card>
 
-      {/* Performance */}
+      {/* Real per-persona stats */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardContent className="p-5">
-            <div className="text-xs font-medium text-muted-foreground">Visitors (7d)</div>
-            <div className="mt-2 text-2xl font-semibold tabular-nums">2,418</div>
-            <div className="mt-1 text-xs text-emerald-600">+38 % vs. static page</div>
+            <div className="text-xs font-medium text-muted-foreground">
+              Views ({PERSONAS.find((p) => p.id === persona)?.label})
+            </div>
+            <div className="mt-2 text-2xl font-semibold tabular-nums">
+              {preview.data ? preview.data.view_count : '—'}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Counted by the public page endpoint
+            </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-5">
-            <div className="text-xs font-medium text-muted-foreground">Avg. time on page</div>
-            <div className="mt-2 text-2xl font-semibold tabular-nums">3 m 04 s</div>
-            <div className="mt-1 text-xs text-emerald-600">+1 m 12 s vs. static</div>
+            <div className="text-xs font-medium text-muted-foreground">
+              Narrative source
+            </div>
+            <div className="mt-2 text-2xl font-semibold">
+              {preview.data
+                ? preview.data.cached
+                  ? 'Cached'
+                  : 'Freshly generated'
+                : '—'}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              24h cache per (property, persona)
+            </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-5">
-            <div className="text-xs font-medium text-muted-foreground">Inquiry rate</div>
-            <div className="mt-2 text-2xl font-semibold tabular-nums">5.8 %</div>
-            <div className="mt-1 text-xs text-emerald-600">+2.3 pts vs. static</div>
+            <div className="text-xs font-medium text-muted-foreground">
+              Listing price
+            </div>
+            <div className="mt-2 text-2xl font-semibold tabular-nums">
+              {selected
+                ? selected.price != null
+                  ? formatCurrency(selected.price, selected.currency)
+                  : 'On request'
+                : '—'}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              {preview.data
+                ? `Last preview ${formatDateTime(new Date().toISOString())}`
+                : 'Pick a property to preview'}
+            </div>
           </CardContent>
         </Card>
       </div>

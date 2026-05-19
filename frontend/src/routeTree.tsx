@@ -26,6 +26,7 @@ import { Settings } from '@/routes/Settings'
 import { AIHub } from '@/routes/AIHub'
 import { UnifiedInbox } from '@/routes/UnifiedInbox'
 import { SmartListing } from '@/routes/SmartListing'
+import { PublicListing } from '@/routes/PublicListing'
 import { Mandates } from '@/routes/Mandates'
 import { Integrations } from '@/routes/Integrations'
 import { NotFound } from '@/routes/NotFound'
@@ -213,6 +214,15 @@ const integrationsRoute = createRoute({
   component: Integrations,
 })
 
+// Public, unauthenticated Smart Listing page (C1). Root-level, OUTSIDE
+// appLayoutRoute AND publicLayoutRoute — no sidebar, no auth, no
+// redirect-if-authed wrapper. The visitor surface for /l/<slug>/<id>.
+const publicListingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/l/$agencySlug/$propertyId',
+  component: PublicListing,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -244,6 +254,7 @@ export const routeTree = rootRoute.addChildren([
     settingsRoute,
     settingsTabRoute,
   ]),
+  publicListingRoute,
   indexRoute,
   notFoundRoute,
 ])

@@ -366,3 +366,34 @@ export interface Paginated<T> {
   items: T[]
   count: number
 }
+
+// ---- Smart Listing (C1: public personalized listing pages) ----------------
+
+export type SmartListingPersona = 'family' | 'investor' | 'couple' | 'pro'
+
+export interface SmartListingNarrative {
+  hero: string
+  summary: string
+  sections: { title: string; body: string }[]
+  cta: string
+}
+
+/** Payload returned by the PUBLIC endpoint /public/listing/{slug}/{id}. */
+export interface SmartListingPublic {
+  agency_name: string
+  reference: string
+  title: string
+  description: string
+  city: string
+  price: number | null
+  currency: string
+  price_on_request: boolean
+  rooms: number | null
+  living_surface: number | null
+  hero_image: string | null
+  persona: SmartListingPersona
+  ai_configured: boolean
+  cached: boolean
+  view_count: number
+  narrative: SmartListingNarrative
+}
