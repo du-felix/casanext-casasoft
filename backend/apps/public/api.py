@@ -38,13 +38,14 @@ A5  Campaign open/click tracking:
     stay idempotent + best-effort (never 500 a pixel). Use
     ``@rate_limit("track", limit=600)`` — generous, it's per recipient open.
 
-C1  Smart Listing JSON (public, persona-tailored):
+C1  Smart Listing JSON (public, persona-tailored) — LANDED below:
     ``@router.get("/listing/{agency_slug}/{property_id}")`` (``?persona=``).
-    ``agency = resolve_agency(agency_slug)``; fetch
-    ``Property.objects.get(id=property_id, agency=agency, status="active")``;
-    serve cached AI narrative from the C1 ``SmartListingCache`` (24h TTL),
-    generating via ``apps.ai.services.chat`` on miss. Wrap with
-    ``@rate_limit("listing", limit=120)``.
+    ``agency = resolve_agency(agency_slug)``; fetch active
+    ``Property`` scoped to that agency; serve the cached AI narrative from
+    the C1 ``SmartListingCache`` (24h TTL), generating via
+    ``apps.ai.services.chat`` on miss with an honest non-AI fallback.
+    Wrapped with ``@rate_limit("listing", limit=120)``. The only write is
+    the ``view_count`` analytics bump (same sanctioned pattern as A5).
 
 C2 / E1  Public feeds (portal pull-feed + social):
     ``@router.get("/feed/{agency_slug}/properties.swissrets.json")`` and the
@@ -369,3 +370,297 @@ def track_click(request: HttpRequest, mid: str, u: str = ""):
     ):
         target = "/"  # never open-redirect to a scheme-relative / javascript: URL
     return HttpResponseRedirect(target)
+
+
+# ---------------------------------------------------------------------------
+# C1 — Smart Listing JSON (public, persona-tailored). Read-only + agency-scoped
+# by slug + rate-limited, exactly like the OwnerReport endpoint above. The only
+# write is the narrow ``SmartListingCache.view_count`` analytics bump (the same
+# sanctioned-counter pattern as A5), never general record mutation.
+# ---------------------------------------------------------------------------
+
+_PERSONAS = ("family", "investor", "couple", "pro")
+
+
+def _build_listing_facts(agency: Agency, prop) -> str:
+    """Server-built [LISTING FACTS] block — the ONLY source of truth the LLM
+    sees. Ported from the C1 reference's context builder; emits only fields
+    that are set so the model never has a null to hallucinate around.
+    """
+    lines: list[str] = [f"Agency: {agency.name}"]
+    if agency.city:
+        lines.append(f"Agency location: {agency.city}")
+
+    lines.append(f"Listing title: {prop.title}")
+    lines.append(f"Reference: {prop.reference}")
+    lines.append(
+        f"Type: {prop.get_property_type_display()} — "
+        f"{prop.get_offer_type_display()} ({prop.get_status_display()})"
+    )
+
+    if not prop.address_hidden:
+        where = ", ".join(
+            x for x in [prop.city, prop.zip_code, prop.region] if x
+        )
+    else:
+        where = ", ".join(x for x in [prop.city, prop.region] if x)
+    if where:
+        lines.append(f"Location: {where}")
+
+    if prop.price_on_request:
+        lines.append("Price: on request (not disclosed online)")
+    elif prop.price is not None:
+        lines.append(f"Price: {prop.currency} {prop.price:,.0f}")
+    else:
+        lines.append("Price: not published")
+    if prop.extra_costs is not None:
+        lines.append(
+            f"Extra costs / Nebenkosten: {prop.currency} {prop.extra_costs:,.0f}"
+        )
+
+    if prop.rooms is not None:
+        lines.append(f"Rooms: {prop.rooms}")
+    if prop.bedrooms is not None:
+        lines.append(f"Bedrooms: {prop.bedrooms}")
+    if prop.bathrooms is not None:
+        lines.append(f"Bathrooms: {prop.bathrooms}")
+    if prop.living_surface:
+        lines.append(f"Living surface: {prop.living_surface} m²")
+    if prop.plot_surface:
+        lines.append(f"Plot surface: {prop.plot_surface} m²")
+    if prop.floor is not None:
+        lines.append(f"Floor: {prop.floor}")
+    if prop.year_built:
+        lines.append(f"Year built: {prop.year_built}")
+    if prop.year_renovated:
+        lines.append(f"Year renovated: {prop.year_renovated}")
+    if prop.energy_certificate:
+        lines.append(f"Energy class: {prop.energy_certificate}")
+    if prop.heating_type:
+        lines.append(f"Heating: {prop.heating_type}")
+    if prop.available_from:
+        lines.append(f"Available from: {prop.available_from.isoformat()}")
+
+    feats = [
+        name
+        for flag, name in [
+            (prop.has_balcony, "balcony"),
+            (prop.has_terrace, "terrace"),
+            (prop.has_garden, "garden"),
+            (prop.has_garage, "garage"),
+            (prop.has_elevator, "elevator"),
+            (prop.has_basement, "basement"),
+            (prop.is_furnished, "furnished"),
+            (prop.pets_allowed, "pets allowed"),
+            (prop.wheelchair_accessible, "wheelchair accessible"),
+        ]
+        if flag
+    ]
+    if prop.parking_spaces:
+        feats.append(f"{prop.parking_spaces} parking space(s)")
+    if feats:
+        lines.append("Features: " + ", ".join(feats))
+
+    if prop.description:
+        lines.append(f"Agent description: {prop.description.strip()}")
+
+    return "\n".join(lines)
+
+
+def _fallback_narrative(prop) -> dict:
+    """Honest non-AI narrative — listing facts only, no fabricated angle.
+
+    Used when no AI provider is configured or the call fails. Never invents a
+    persona story; just restates the real facts so the public page is still
+    useful and truthful.
+    """
+    bits: list[str] = []
+    if prop.rooms is not None:
+        bits.append(f"{prop.rooms} rooms")
+    if prop.living_surface:
+        bits.append(f"{prop.living_surface} m²")
+    if prop.city:
+        bits.append(prop.city)
+    summary = (
+        f"{prop.title} — " + ", ".join(bits) + "."
+        if bits
+        else f"{prop.title}."
+    )
+    return {
+        "hero": prop.title,
+        "summary": summary,
+        "sections": [],
+        "cta": "Contact the agency to arrange a viewing.",
+    }
+
+
+def _generate_narrative(agency: Agency, prop, persona: str) -> tuple[dict, bool]:
+    """Generate a persona-tailored narrative via ``apps.ai.services.chat``.
+
+    Returns ``(narrative_dict, ai_used)``. Falls back honestly to the
+    listing-facts narrative when no provider is configured or the call /
+    JSON parse fails — the public surface must never 500 or fabricate.
+    """
+    import json
+
+    from apps.ai.prompts import SMART_LISTING
+    from apps.ai.services import chat, resolve_client
+
+    resolved = resolve_client(agency.id)
+    if resolved is None:
+        return _fallback_narrative(prop), False
+
+    facts = _build_listing_facts(agency, prop)
+    try:
+        content, _meta = chat(
+            resolved,
+            messages=[
+                {"role": "system", "content": SMART_LISTING},
+                {
+                    "role": "user",
+                    "content": (
+                        f"PERSONA: {persona}\nLanguage: en\n\n"
+                        f"[LISTING FACTS]\n{facts}\n\n"
+                        "Write the persona-tailored narrative JSON now."
+                    ),
+                },
+            ],
+            max_tokens=900,
+            temperature=0.5,
+            response_format={"type": "json_object"},
+        )
+        raw = content.strip()
+        if raw.startswith("```"):
+            # tolerate a stray markdown fence
+            raw = raw.strip("`")
+            raw = raw[raw.find("{") : raw.rfind("}") + 1]
+        data = json.loads(raw)
+        narrative = {
+            "hero": str(data.get("hero") or prop.title),
+            "summary": str(data.get("summary") or ""),
+            "sections": [
+                {
+                    "title": str(s.get("title") or ""),
+                    "body": str(s.get("body") or ""),
+                }
+                for s in (data.get("sections") or [])
+                if isinstance(s, dict)
+            ][:3],
+            "cta": str(
+                data.get("cta") or "Contact the agency to arrange a viewing."
+            ),
+        }
+        return narrative, True
+    except Exception:  # noqa: BLE001 — fall back honestly rather than 502
+        return _fallback_narrative(prop), False
+
+
+class SmartListingNarrative(Schema):
+    hero: str
+    summary: str
+    sections: list
+    cta: str
+
+
+class SmartListingPublicOut(Schema):
+    agency_name: str
+    reference: str
+    title: str
+    description: str
+    city: str
+    price: float | None
+    currency: str
+    price_on_request: bool
+    rooms: float | None
+    living_surface: int | None
+    hero_image: str | None
+    persona: str
+    ai_configured: bool
+    cached: bool
+    view_count: int
+    narrative: SmartListingNarrative
+
+
+@router.get("/listing/{agency_slug}/{property_id}", response=SmartListingPublicOut)
+@rate_limit("listing", limit=120)
+def public_listing(
+    request: HttpRequest, agency_slug: str, property_id: int, persona: str = "family"
+):
+    """Public, persona-tailored Smart Listing JSON.
+
+    Agency-scoped by ``slug`` (``resolve_agency``); the property must belong
+    to that agency AND be ``status="active"`` — anything else 404s so the
+    surface never leaks draft/sold/other-agency listings. The narrative is
+    served from :class:`SmartListingCache` on a fresh hit (24h TTL) and
+    generated + cached otherwise. ``view_count`` is bumped on every request
+    (the only write — same sanctioned-counter pattern as A5 tracking).
+    """
+    from apps.properties.models import Property
+
+    from .models import SmartListingCache
+
+    persona = persona if persona in _PERSONAS else "family"
+    agency = resolve_agency(agency_slug)
+
+    prop = (
+        Property.objects.filter(
+            id=property_id, agency=agency, status="active"
+        )
+        .prefetch_related("media")
+        .first()
+    )
+    if prop is None:
+        raise HttpError(404, "This listing is unavailable.")
+
+    photos = [m for m in prop.media.all() if m.kind == "photo"]
+    primary = next((m for m in photos if m.is_primary), None)
+    hero_image = (primary or (photos[0] if photos else None))
+    hero_url = hero_image.url if hero_image else None
+
+    row, _created = SmartListingCache.objects.get_or_create(
+        property=prop, persona=persona
+    )
+
+    if row.is_fresh():
+        narrative = row.content_json
+        cached = True
+        # Cache freshness is independent of provider state; report the live
+        # provider availability so the management view stays honest.
+        from apps.ai.services import resolve_client
+
+        ai_configured = resolve_client(agency.id) is not None
+    else:
+        narrative, ai_used = _generate_narrative(agency, prop, persona)
+        row.content_json = narrative
+        cached = False
+        ai_configured = ai_used
+
+    # Sanctioned analytics bump (idempotent-safe, best-effort).
+    from django.db.models import F
+
+    SmartListingCache.objects.filter(pk=row.pk).update(
+        view_count=F("view_count") + 1
+    )
+    if not cached:
+        # save() runs auto_now → refreshes generated_at to start the TTL.
+        row.save(update_fields=["content_json", "generated_at"])
+    row.refresh_from_db(fields=["view_count"])
+
+    return {
+        "agency_name": agency.name,
+        "reference": prop.reference,
+        "title": prop.title,
+        "description": prop.description or "",
+        "city": prop.city,
+        "price": float(prop.price) if prop.price is not None else None,
+        "currency": prop.currency,
+        "price_on_request": prop.price_on_request,
+        "rooms": float(prop.rooms) if prop.rooms is not None else None,
+        "living_surface": prop.living_surface,
+        "hero_image": hero_url,
+        "persona": persona,
+        "ai_configured": ai_configured,
+        "cached": cached,
+        "view_count": row.view_count,
+        "narrative": narrative,
+    }

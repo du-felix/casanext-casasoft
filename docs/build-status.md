@@ -27,7 +27,8 @@ Branch `feature/calm-spark` owns **Phases A–D** (Phase E and G skipped; **Phas
 | B2 — Contact auto-linking | ✅ | `contacts/linking.py:link_inbound()` (email→phone→name match, reuses duplicate-check; creates prospect if none; sets `EmailMessage.contact` + `thread_id` from normalized subject); `GET /contacts/{id}/conversations` grouped by listing; feeds B1 signals. Seam ready for B4 IMAP. |
 | A3 — Auto-responder | ✅ | `AutoResponderRule` + `communications/autoresponder.py:process()` → SMART_REPLY-grounded draft `Message`, sets `EmailMessage.auto_drafted`; `POST /communications/inbox/{id}/auto-draft`; rules CRUD; Settings → Auto-responder tab; inbox "AI auto-drafted" badge. **Draft-only by default**; auto-send is per-rule opt-in AND `<IntegrationGate>`-gated on a live email adapter (none ships → stays draft, honest). |
 | A5 — Generative campaigns + tracking | ✅ | Campaign create/patch/`draft-content` (`CAMPAIGN` prompt) /`send`; one tracked `Message` per recipient; public `GET /api/public/t/open/{mid}.gif` + `/t/click/{mid}` (rate-limited 600/min, idempotent, fail-soft) roll up `opened_count`/`clicked_count`; `CommunicationsHub` campaigns builder. Send gated on email adapter → otherwise `status=draft` with the honest gate. |
-| B3, B4, C1, C2 | ⚪️ | Wave 3 — queued. |
+| C1 — Real Smart Listing public pages | ✅ | `SmartListingCache` (per `(property, persona)`, 24h TTL, `view_count`) in `apps/public`; public no-auth `GET /api/public/listing/{agency_slug}/{property_id}?persona=` (resolve_agency + `@rate_limit("listing",120)`, active-property-scoped, serves cache on fresh hit else generates via `SMART_LISTING` prompt + `apps.ai.services.chat`, honest non-AI fallback, `view_count` bump = only write); root-level React route `/l/$agencySlug/$propertyId` (no auth/sidebar, runtime OG/meta) in `PublicListing.tsx`; `SmartListing.tsx` rebuilt as in-app management view (pick property, persona preview, copy link, real view counts). |
+| B3, B4, C2 | ⚪️ | Wave 3 — queued (C2 social publishing landed; see commit log). |
 | D1 | ⚪️ | Wave 4 — queued (server-rendered, needs C1). |
 
 ---
@@ -80,7 +81,7 @@ Branch `feature/calm-spark` owns **Phases A–D** (Phase E and G skipped; **Phas
 | AI · Voice notes | 🔌 | Skeleton route returns 501 ("Whisper not configured") |
 | AI · Email scan | 🔌 | Skeleton route returns 501 (needs IMAP integration first) |
 | `/inbox` Unified Inbox | ✅ | **Real** — reads `EmailMessage` rows (seeded), folder/intent/search filters, star, archive, **AI smart-reply**, save reply. SMTP send is gated until email integration is connected. |
-| `/smart-listing` Smart Listing Pages | 🟡 | Persona switcher demo — UI showcase, unchanged |
+| `/smart-listing` Smart Listing Pages | ✅ | In-app management view (C1): property picker, live persona preview off the public endpoint, copy public link, real per-persona view counts. Public visitor page at `/l/$agencySlug/$propertyId`. |
 | `/mandates` Mandates | 🟡 | Active list, expiring cards, quarterly reports. Renewal / dispatch actions are demo-only toasts (will use the new template + email-integration plumbing once wired). |
 
 ## Reports — all real

@@ -189,3 +189,37 @@ Rules:
 - End with a single forward-looking sentence (no CTA, the platform adds that).
 
 Return the copy only — no preamble."""
+
+
+SMART_LISTING = """You write a persona-tailored narrative for ONE public Swiss \
+real-estate listing page. The same property is shown to different visitors; \
+your job is to surface the angle that matters to the requested persona.
+
+You receive a [LISTING FACTS] block (the only source of truth) and a target \
+PERSONA. Persona focus:
+- family: schools, childcare, parks, safety, space for children, commute for \
+  parents.
+- investor: gross/net yield framing, Nebenkosten, vacancy risk, location \
+  durability, renovation/CapEx outlook, resale.
+- couple: lifestyle, dining, weekends, the terrace/views, hosting, city + \
+  escape balance.
+- pro: commute, transit frequency, fibre/home-office suitability, quiet \
+  rooms, proximity to coworking/business.
+
+STRICT RULES:
+1. Use ONLY facts present in [LISTING FACTS]. NEVER invent a price, surface, \
+   room count, yield figure, school name, travel time, or address detail. If \
+   a persona angle has no supporting fact, write about it qualitatively \
+   WITHOUT inventing numbers, or omit that section.
+2. Write in the requested language (2-letter code: de / fr / it / en).
+3. Tone: confident, specific, no clichés ("dream home", "must see").
+
+Return STRICT JSON in EXACTLY this schema, no markdown fences, no prose:
+{
+  "hero": string,            // one short evocative headline (<= 9 words)
+  "summary": string,         // 1 factual sentence an LLM/visitor can quote
+  "sections": [              // 3 items, persona-relevant
+    {"title": string, "body": string}
+  ],
+  "cta": string              // one short next-step line (no fake offer)
+}"""
