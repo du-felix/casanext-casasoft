@@ -33,6 +33,7 @@ import { Acquisition } from '@/routes/Acquisition'
 import { Compliance } from '@/routes/Compliance'
 import { Insights } from '@/routes/Insights'
 import { Concierge } from '@/routes/Concierge'
+import { Leadgen } from '@/routes/Leadgen'
 import { NotFound } from '@/routes/NotFound'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -249,6 +250,13 @@ const conciergeRoute = createRoute({
   component: Concierge,
 })
 
+// Phase G4 — Owner lead-gen suite
+const leadgenRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/leadgen',
+  component: Leadgen,
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '*',
@@ -284,6 +292,7 @@ export const routeTree = rootRoute.addChildren([
     complianceRoute,
     insightsRoute,
     conciergeRoute,
+    leadgenRoute,
   ]),
   indexRoute,
   notFoundRoute,

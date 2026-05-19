@@ -20,6 +20,8 @@ from apps.leads.api import router as leads_router
 from apps.reports.api import router as reports_router
 from apps.properties.api import router as properties_router
 from apps.public.api import router as public_router
+from apps.leadgen.api import router as leadgen_router
+from apps.leadgen.public_api import leadgen_public_router
 from apps.tasks.api import router as tasks_router
 from apps.viewings.api import router as viewings_router
 
@@ -56,3 +58,9 @@ api.add_router("/compliance", compliance_router, auth=django_auth)
 # on purpose: anonymous website visitors must reach it. Endpoint is throttled
 # per-IP and only ever reads one property + its agency (server-built context).
 api.add_router("/public", public_router)
+
+# G4 — Owner lead-gen suite
+api.add_router("/leadgen", leadgen_router, auth=django_auth)
+# PUBLIC landing-page endpoints — NO auth kwarg (anonymous visitors).
+# Rate-limited per IP inside the router.
+api.add_router("/lp", leadgen_public_router)

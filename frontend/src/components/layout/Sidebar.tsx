@@ -25,6 +25,7 @@ import {
   TrendingUp,
   ShieldCheck,
   LineChart,
+  Megaphone,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSidebarCollapsed } from '@/lib/sidebar-state'
@@ -72,6 +73,7 @@ export const NAV_SECTIONS = [
   {
     label: 'Admin',
     items: [
+      { to: '/leadgen', label: 'Lead-gen', icon: Megaphone },
       { to: '/integrations', label: 'Integrations', icon: Plug },
       { to: '/compliance', label: 'Compliance', icon: ShieldCheck },
       { to: '/insights', label: 'Insights', icon: LineChart },

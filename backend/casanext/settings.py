@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     "apps.agent",
     "apps.acquisition",
     "apps.compliance",
+    # Phase G — Casasoft full-suite parity
+    "apps.leadgen",
 ]
 
 MIDDLEWARE = [
