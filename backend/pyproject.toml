@@ -21,6 +21,9 @@ dependencies = [
     "openpyxl>=3.1.5",
     "gunicorn>=23.0",
     "whitenoise>=6.7",
+    # Optional: error tracking. settings.py only init's it when SENTRY_DSN is
+    # set, so having it installed without a DSN is a no-op.
+    "sentry-sdk[django]>=2.0",
 ]
 
 [dependency-groups]

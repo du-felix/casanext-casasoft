@@ -207,3 +207,43 @@ if "test" in _sys.argv:
 # refresh() on every new activity but it no-ops if a fresh-enough profile
 # exists. Set to 0 to refresh on every activity (useful in demos).
 BUYER_PROFILE_REFRESH_HOURS = env.int("BUYER_PROFILE_REFRESH_HOURS", default=12)
+
+# Email — env-driven SMTP (SendGrid / Postmark / Mailgun / raw SMTP all work
+# with the same env vars). If SMTP_HOST is unset, fall back to the console
+# backend so dev/demo doesn't silently 5xx on Django's default localhost:25.
+SMTP_HOST = env("SMTP_HOST", default="")
+if SMTP_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = SMTP_HOST
+    EMAIL_PORT = env.int("SMTP_PORT", default=587)
+    EMAIL_HOST_USER = env("SMTP_USER", default="")
+    EMAIL_HOST_PASSWORD = env("SMTP_PASSWORD", default="")
+    EMAIL_USE_TLS = env.bool("SMTP_USE_TLS", default=True)
+    EMAIL_USE_SSL = env.bool("SMTP_USE_SSL", default=False)
+    EMAIL_TIMEOUT = env.int("SMTP_TIMEOUT", default=15)
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+DEFAULT_FROM_EMAIL = env(
+    "DEFAULT_FROM_EMAIL", default="Casanext <no-reply@casanext.ch>"
+)
+SERVER_EMAIL = env("SERVER_EMAIL", default=DEFAULT_FROM_EMAIL)
+
+# Optional Sentry — no-op if SENTRY_DSN is unset; zero impact in dev.
+SENTRY_DSN = env("SENTRY_DSN", default="")
+if SENTRY_DSN and not DEBUG:
+    try:
+        import sentry_sdk
+        from sentry_sdk.integrations.django import DjangoIntegration
+
+        sentry_sdk.init(
+            dsn=SENTRY_DSN,
+            integrations=[DjangoIntegration()],
+            send_default_pii=False,
+            traces_sample_rate=env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0),
+            environment=env("SENTRY_ENVIRONMENT", default="production"),
+            release=env("SENTRY_RELEASE", default=""),
+        )
+    except ImportError:
+        # sentry-sdk is optional; if it's not installed we silently skip.
+        pass

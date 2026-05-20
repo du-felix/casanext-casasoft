@@ -111,8 +111,22 @@ def _agency_dict(a: Agency) -> dict:
 
 @router.get("/health")
 def health(request: HttpRequest):
+    """Liveness + DB-readiness probe for Railway/uptime monitors.
+
+    Returns 200 only when the Django app AND its Postgres are reachable
+    (cheap SELECT 1 round-trip). Raises 503 on DB failure so monitors can
+    distinguish 'container up but DB down' from 'fully healthy'.
+    """
     throttle(request, "health", limit=120, window=60)
-    return {"ok": True, "service": "casanext-public"}
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+        return {"ok": True, "service": "casanext-public", "db": "ok"}
+    except Exception as exc:  # noqa: BLE001
+        raise HttpError(503, f"db unreachable: {type(exc).__name__}: {exc}")
 
 
 @router.get("/agency/{slug}", response=AgencyPublicOut)

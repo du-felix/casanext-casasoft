@@ -301,28 +301,6 @@ def _transcribe(agency_id: int | None, audio_bytes: bytes, filename: str) -> str
         raise HttpError(501, str(e))
 
 
-@router.post("/voice-transcribe", response=TranscriptOut)
-def voice_transcribe(request: HttpRequest, file: UploadedFile = File(...)):
-    """Transcribe an uploaded audio clip (voice note) to text via Whisper.
-
-    Replaces the prior 501 stub for voice. Honest: if no Whisper/OpenAI key is
-    configured for the agency, returns a real 501 rather than faking text.
-    """
-    agency_id = getattr(request.user, "agency_id", None)
-    audio = file.read()
-    if not audio:
-        raise HttpError(400, "Empty audio upload.")
-    try:
-        transcript = _transcribe(agency_id, audio, file.name or "audio.m4a")
-        _log(request, "voice-transcribe", {"source": "whisper"})
-        return {"transcript": transcript}
-    except HttpError:
-        raise
-    except Exception as e:  # noqa: BLE001
-        _log(request, "voice-transcribe", {}, ok=False, error=f"{type(e).__name__}: {e}")
-        raise HttpError(502, f"Transcription error: {e}")
-
-
 @router.post("/listing-from-video", response=ExtractOut)
 def listing_from_video(
     request: HttpRequest,
